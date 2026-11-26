@@ -1,0 +1,3 @@
+verifyDepsBeforeRun: false
+minimumReleaseAgeExclude:
+  - '@cloudflare/vite-plugin@1.70.2'

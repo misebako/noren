@@ -1,0 +1,494 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  Alert,
+  Button,
+  Group,
+  Loader,
+  Modal,
+  NativeSelect,
+  Stack,
+  Text,
+  TextInput,
+} from '@mantine/core'
+import { stripCredentialAnswers, validateQuoteFieldAnswers } from '@misebako/sdk/quote-form'
+import type {
+  ResellerCatalogItem,
+  ResellerLocale,
+  ResellerPriceRequestStatusResponse,
+  ResellerQuotedSnapshot,
+  ResellerShortagePolicy,
+} from '@misebako/sdk/schemas'
+import { QuoteFormFields } from '@misebako/ui/quote-fields'
+import { ArrowRight, Check, CircleAlert, RefreshCw, ShoppingCart } from 'lucide-react'
+import { useCart } from '@/components/checkout/cart-provider'
+import { NorenQuoteSummaryCard } from '@/components/checkout/checkout-amounts'
+import { usePromoPreview } from '@/components/checkout/use-promo-preview'
+import { useDisplayPrices } from '@/components/layout/display-currency'
+import { useBuyer } from '@/components/orders/buyer-provider'
+import { localizedNorenError, norenMessages } from '@/i18n'
+import { itemDisplayName } from '@/shared/catalog'
+import { clearSavedPromo, readSavedPromo } from '@/shared/promo-storage'
+
+interface QuoteCheckoutModalProps {
+  opened: boolean
+  onClose: () => void
+  onAddedToCart?: () => void
+  item: ResellerCatalogItem
+  locale: ResellerLocale
+  affiliateEnabled?: boolean
+  initialReferralCode?: string | null
+  replacePriceRequestId?: string
+}
+
+export function QuoteCheckoutModal({
+  opened,
+  onClose,
+  onAddedToCart,
+  item,
+  locale,
+  affiliateEnabled = false,
+  initialReferralCode = null,
+  replacePriceRequestId,
+}: QuoteCheckoutModalProps) {
+  const { addConfigured } = useCart()
+  const { currency } = useDisplayPrices()
+  const prodT = norenMessages[locale].product
+  const cartT = norenMessages[locale].cart
+  const navT = norenMessages[locale].nav
+  const ordT = norenMessages[locale].orders
+
+  const fields = useMemo(() => item.quoteForm ?? [], [item.quoteForm])
+  const hasCredentials = useMemo(
+    () => fields.some(f => f.type === 'credential'),
+    [fields],
+  )
+
+  const [inputs, setInputs] = useState<Record<string, string>>({})
+  const [phase, setPhase] = useState<'form' | 'polling' | 'quoted' | 'declined' | 'expired'>('form')
+  const [quote, setQuote] = useState<ResellerQuotedSnapshot | null>(null)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [declineCode, setDeclineCode] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const [email, setEmail] = useState('')
+  const [policy, setPolicy] = useState<ResellerShortagePolicy>('WAIT')
+  const [promoCodeInput, setPromoCodeInput] = useState('')
+  const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
+
+  const [addingCart, setAddingCart] = useState(false)
+  const [checkoutBusy, setCheckoutBusy] = useState(false)
+
+  const { session: buyerSession } = useBuyer()
+  const emailTouchedRef = useRef(false)
+  useEffect(() => {
+    if (buyerSession?.email && !emailTouchedRef.current && !email) {
+      setEmail(buyerSession.email)
+    }
+  }, [buyerSession?.email])
+
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollGenRef = useRef(0)
+
+  useEffect(() => {
+    pollGenRef.current += 1
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+    setInputs({})
+    setPhase('form')
+    setQuote(null)
+    setDeclineCode(null)
+    setError(null)
+    setPromoCodeInput(readSavedPromo())
+  }, [item.skuId, opened])
+
+  useEffect(() => {
+    if (initialReferralCode && !referralCode) {
+      setReferralCode(initialReferralCode)
+    }
+  }, [initialReferralCode, referralCode])
+
+  useEffect(() => {
+    if (phase !== 'quoted' || !quote) return
+    setNowMs(Date.now())
+    const interval = setInterval(() => {
+      const current = Date.now()
+      setNowMs(current)
+      if (Date.parse(quote.expiresAt) <= current) {
+        setPhase('expired')
+      }
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [phase, quote])
+
+  useEffect(() => {
+    return () => {
+      pollGenRef.current += 1
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+    }
+  }, [])
+
+  const isBusy = phase === 'polling' || addingCart || checkoutBusy
+
+  const promoItems = useMemo(
+    () => (quote ? [{ skuId: item.skuId, quantity: 1, priceRequestId: quote.priceRequestId }] : []),
+    [item.skuId, quote],
+  )
+  const promoPreviewState = usePromoPreview({
+    items: promoItems,
+    promoCode: promoCodeInput,
+    email,
+    enabled: opened && phase === 'quoted' && Boolean(quote),
+  })
+
+  function resetToForm() {
+    pollGenRef.current += 1
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+    setPhase('form')
+    setQuote(null)
+    setDeclineCode(null)
+    setError(null)
+    setPromoCodeInput('')
+  }
+
+  async function handleRequestQuote(event: FormEvent) {
+    event.preventDefault()
+    if (isBusy) return
+    setError(null)
+    setDeclineCode(null)
+
+    if (!validateQuoteFieldAnswers(fields, inputs)) {
+      setError(localizedNorenError(locale, 'invalid_quote_inputs', prodT.checkoutError))
+      return
+    }
+
+    const submittedInputs = { ...inputs }
+    const gen = ++pollGenRef.current
+    setPhase('polling')
+    setInputs(prev => stripCredentialAnswers(fields, prev) ?? {})
+
+    try {
+      const createRes = await fetch('/api/price-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          skuId: item.skuId,
+          inputs: submittedInputs,
+          locale,
+        }),
+      })
+      const createPayload = await createRes.json().catch(() => ({})) as { id?: string; code?: string }
+      if (pollGenRef.current !== gen) return
+      if (!createRes.ok || !createPayload.id) {
+        setError(localizedNorenError(locale, createPayload.code, prodT.checkoutError))
+        setPhase('form')
+        return
+      }
+
+      const requestId = createPayload.id
+
+      const poll = async () => {
+        if (pollGenRef.current !== gen) return
+        try {
+          const statusRes = await fetch(`/api/price-requests/${encodeURIComponent(requestId)}`, {
+            method: 'GET',
+            cache: 'no-store',
+          })
+          if (pollGenRef.current !== gen) return
+          const statusJson = await statusRes.json().catch(() => null) as (ResellerPriceRequestStatusResponse & { code?: string }) | null
+          if (!statusRes.ok || !statusJson) {
+            setError(localizedNorenError(locale, statusJson?.code, prodT.checkoutError))
+            setPhase('form')
+            return
+          }
+          if (statusJson.status === 'quoted') {
+            setQuote(statusJson.quote)
+            setNowMs(Date.now())
+            setPhase('quoted')
+            return
+          }
+          if (statusJson.status === 'declined') {
+            setDeclineCode(statusJson.code ?? null)
+            setPhase('declined')
+            return
+          }
+          if (statusJson.status === 'expired') {
+            setPhase('expired')
+            return
+          }
+          pollTimerRef.current = setTimeout(poll, 1500)
+        } catch {
+          if (pollGenRef.current !== gen) return
+          setError(localizedNorenError(locale, 'upstream_unreachable', prodT.checkoutError))
+          setPhase('form')
+        }
+      }
+
+      pollTimerRef.current = setTimeout(poll, 600)
+    } catch {
+      if (pollGenRef.current !== gen) return
+      setError(localizedNorenError(locale, 'upstream_unreachable', prodT.checkoutError))
+      setPhase('form')
+    }
+  }
+
+  async function handleAddToCart() {
+    if (!quote || isBusy) return
+    setAddingCart(true)
+    setError(null)
+    const result = await addConfigured(quote.priceRequestId, replacePriceRequestId)
+    setAddingCart(false)
+    if (!result.ok) {
+      setError(localizedNorenError(locale, result.code, prodT.checkoutError))
+      return
+    }
+    onAddedToCart?.()
+    onClose()
+  }
+
+  async function handleCheckoutNow() {
+    if (!quote || isBusy) return
+    setCheckoutBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          items: [{ skuId: item.skuId, quantity: 1, priceRequestId: quote.priceRequestId }],
+          policy,
+          ...(promoPreviewState.value ? { promoCode: promoPreviewState.value.promoCode } : {}),
+          ...(affiliateEnabled && referralCode.trim() ? { referralCode: referralCode.trim().toUpperCase() } : {}),
+          ...(email.trim() ? { email: email.trim() } : {}),
+          locale,
+          currency,
+        }),
+      })
+      const payload = await res.json().catch(() => ({})) as { checkoutUrl?: string; code?: string }
+      if (!res.ok || !payload.checkoutUrl) {
+        setError(localizedNorenError(locale, payload.code, prodT.checkoutError))
+        setCheckoutBusy(false)
+        return
+      }
+      clearSavedPromo()
+      window.location.assign(payload.checkoutUrl)
+    } catch {
+      setError(prodT.checkoutError)
+      setCheckoutBusy(false)
+    }
+  }
+
+  const expiryTimeLabel = useMemo(() => {
+    if (!quote) return ''
+    const msLeft = Math.max(0, Date.parse(quote.expiresAt) - nowMs)
+    const secs = Math.floor(msLeft / 1000)
+    const timeStr = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(quote.expiresAt))
+    return prodT.quoteValidUntil(`${timeStr} (${prodT.quoteCountdown(Math.floor(secs / 60), secs % 60)})`)
+  }, [quote, nowMs, locale, prodT])
+
+  const effectiveTotalMinor = quote
+    ? BigInt(promoPreviewState.value?.totalMinor ?? quote.total)
+    : 0n
+  const promoHasError = Boolean(promoCodeInput.trim() && promoPreviewState.errorCode)
+  const promoVerified = Boolean(promoCodeInput.trim() && promoPreviewState.value?.promoCode)
+  const checkoutBlockedByPromo = Boolean(promoCodeInput.trim() && (promoPreviewState.loading || promoPreviewState.errorCode))
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={() => {
+        if (!addingCart && !checkoutBusy) {
+          if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+          onClose()
+        }
+      }}
+      title={itemDisplayName(item)}
+      centered
+      size="md"
+      closeButtonProps={{ 'aria-label': navT.close, disabled: addingCart || checkoutBusy }}
+    >
+      {phase === 'form' && (
+        <form onSubmit={handleRequestQuote}>
+          <Stack gap="md">
+            <QuoteFormFields
+              fields={fields}
+              values={inputs}
+              locale={locale}
+              onChange={(key, value) => setInputs(prev => ({ ...prev, [key]: value }))}
+              labels={{
+                stepRange: prodT.stepRange,
+                invalidStep: prodT.invalidStep,
+                toggleSecret: prodT.toggleSecret,
+              }}
+            />
+
+            {hasCredentials && (
+              <Alert color="gray" variant="light">
+                <Text size="xs">{prodT.credentialPrivacyNote}</Text>
+              </Alert>
+            )}
+
+            {error && (
+              <Alert color="red" variant="light" role="alert">
+                {error}
+              </Alert>
+            )}
+
+            <Group justify="flex-end" gap="xs">
+              <Button variant="default" onClick={onClose}>
+                {navT.close}
+              </Button>
+              <Button type="submit" rightSection={<ArrowRight size={16} aria-hidden />}>
+                {prodT.getQuote}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      )}
+
+      {phase === 'polling' && (
+        <Stack gap="md" align="center" py="lg">
+          <Loader size="md" />
+          <Text size="sm" ta="center">{prodT.quotingStatus}</Text>
+          <Button variant="subtle" size="xs" onClick={resetToForm}>
+            {prodT.cancelQuote}
+          </Button>
+        </Stack>
+      )}
+
+      {(phase === 'declined' || phase === 'expired') && (
+        <Stack gap="md">
+          <Alert color={phase === 'declined' ? 'red' : 'orange'} variant="light">
+            {phase === 'declined'
+              ? localizedNorenError(locale, declineCode, prodT.quoteDeclined)
+              : prodT.quoteExpired}
+          </Alert>
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" onClick={onClose}>{navT.close}</Button>
+            <Button leftSection={<RefreshCw size={15} aria-hidden />} onClick={resetToForm}>
+              {prodT.reQuote}
+            </Button>
+          </Group>
+        </Stack>
+      )}
+
+      {phase === 'quoted' && quote && (
+        <Stack gap="md">
+          <NorenQuoteSummaryCard
+            backorder={item.allowBackorder}
+            cartLabel={quote.cartLabel}
+            accountMask={quote.accountMask}
+            eligibilitySummary={quote.eligibilitySummary}
+            expiryText={expiryTimeLabel}
+            total={effectiveTotalMinor}
+            currency={quote.currency}
+            discount={promoPreviewState.value
+              ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
+              : undefined}
+          />
+
+          <TextInput
+            label={cartT.promoCodeLabel}
+            placeholder={cartT.promoPlaceholder}
+            maxLength={48}
+            autoComplete="off"
+            spellCheck={false}
+            value={promoCodeInput}
+            disabled={isBusy}
+            error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, prodT.checkoutError) : undefined}
+            description={promoPreviewState.loading ? cartT.checkingPromo : undefined}
+            classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
+            rightSection={
+              promoHasError ? (
+                <CircleAlert size={16} aria-hidden="true" />
+              ) : promoVerified ? (
+                <Check size={18} color="var(--mantine-color-green-text)" aria-label={cartT.validPromo} role="img" />
+              ) : undefined
+            }
+            onChange={e => {
+              const val = e.currentTarget.value
+              setPromoCodeInput(val)
+              if (!val.trim()) clearSavedPromo()
+              setError(null)
+            }}
+          />
+
+          <NativeSelect
+            label={cartT.shortagePolicyLabel}
+            value={policy}
+            disabled={isBusy}
+            onChange={e => setPolicy(e.currentTarget.value === 'REFUND' ? 'REFUND' : 'WAIT')}
+            data={[
+              { value: 'WAIT', label: cartT.policyWait },
+              { value: 'REFUND', label: cartT.policyRefund },
+            ]}
+          />
+
+          <TextInput
+            type="email"
+            label={prodT.optionalEmailLabel}
+            description={prodT.optionalEmailHint}
+            placeholder={ordT.emailPlaceholder}
+            value={email}
+            onChange={e => {
+              emailTouchedRef.current = true
+              setEmail(e.currentTarget.value)
+            }}
+            maxLength={254}
+            disabled={isBusy}
+          />
+
+          {affiliateEnabled && (
+            <TextInput
+              label={cartT.referralCodeLabel}
+              placeholder={cartT.referralPlaceholder}
+              description={
+                initialReferralCode && referralCode.trim().toUpperCase() === initialReferralCode
+                  ? cartT.referralAppliedNote(initialReferralCode)
+                  : undefined
+              }
+              value={referralCode}
+              onChange={e => setReferralCode(e.currentTarget.value)}
+              maxLength={32}
+              disabled={isBusy}
+            />
+          )}
+
+          {error && (
+            <Alert color="red" variant="light" role="alert">
+              {error}
+            </Alert>
+          )}
+
+          <Group justify="space-between" wrap="wrap" gap="xs">
+            <Button variant="subtle" size="xs" disabled={isBusy} onClick={resetToForm}>
+              {prodT.reQuote}
+            </Button>
+            <Group gap="xs">
+              <Button
+                variant="default"
+                leftSection={<ShoppingCart size={16} aria-hidden />}
+                loading={addingCart}
+                disabled={checkoutBusy}
+                onClick={handleAddToCart}
+              >
+                {prodT.addConfiguredToCart}
+              </Button>
+              <Button
+                loading={checkoutBusy}
+                disabled={addingCart || checkoutBlockedByPromo}
+                rightSection={<ArrowRight size={16} aria-hidden />}
+                onClick={handleCheckoutNow}
+              >
+                {checkoutBusy ? prodT.checkoutRedirecting : prodT.proceedToCheckout}
+              </Button>
+            </Group>
+          </Group>
+        </Stack>
+      )}
+    </Modal>
+  )
+}

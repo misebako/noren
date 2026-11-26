@@ -1,0 +1,32 @@
+@media (prefers-reduced-motion: no-preference) {
+  html,
+  body {
+    scroll-behavior: smooth;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  inset-block-start: var(--mantine-spacing-xs);
+  inset-inline-start: var(--mantine-spacing-md);
+  z-index: 10;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.store-nav-links {
+  justify-content: flex-start;
+}
+
+@media (min-width: 48em) {
+  .store-nav-links {
+    justify-content: flex-end;
+  }
+}
+
+.promo-verified:focus {
+  border-color: var(--mantine-color-green-filled);
+}

@@ -1,0 +1,81 @@
+import { env as cfEnv, waitUntil as cfWaitUntil } from 'cloudflare:workers'
+import { createResellerClient } from '@misebako/sdk/client'
+
+export type NorenEnv =
+  | {
+      configured: true
+      upstreamOrigin: string
+      apiKey: string
+      webhookSecret: string | null
+      kv: KVNamespace | null
+    }
+  | {
+      configured: false
+      kv: KVNamespace | null
+    }
+
+function readVar(name: string): string | undefined {
+  const cfRecord = cfEnv as unknown as Record<string, unknown> | undefined
+  const fromCf = cfRecord?.[name]
+  if (typeof fromCf === 'string' && fromCf.trim().length > 0) return fromCf.trim()
+  if (typeof process !== 'undefined' && process.env?.[name]?.trim()) {
+    return process.env[name].trim()
+  }
+  return undefined
+}
+
+function readKvBinding(): KVNamespace | null {
+  const cfRecord = cfEnv as unknown as Record<string, unknown> | undefined
+  const binding = cfRecord?.NOREN_CACHE
+  if (binding && typeof (binding as KVNamespace).get === 'function') {
+    return binding as KVNamespace
+  }
+  return null
+}
+
+/** Read Worker environment bindings and secrets for the Noren storefront. */
+export function getNorenEnv(): NorenEnv {
+  const kv = readKvBinding()
+  const rawOrigin = readVar('UPSTREAM_ORIGIN')
+  const apiKey = readVar('MIS_API_KEY')
+  const webhookSecret = readVar('MIS_WEBHOOK_SECRET') ?? null
+
+  if (!rawOrigin || !apiKey) {
+    return { configured: false, kv }
+  }
+
+  try {
+    const parsed = new URL(rawOrigin)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { configured: false, kv }
+    }
+    return {
+      configured: true,
+      upstreamOrigin: parsed.origin,
+      apiKey,
+      webhookSecret,
+      kv,
+    }
+  } catch {
+    return { configured: false, kv }
+  }
+}
+
+/** Instantiate an upstream `@misebako/sdk` client when configured. */
+export function getResellerClient() {
+  const config = getNorenEnv()
+  if (!config.configured) return null
+  return createResellerClient({
+    upstreamOrigin: config.upstreamOrigin,
+    apiKey: config.apiKey,
+  })
+}
+
+/** Schedule background work via Cloudflare `waitUntil` without throwing outside a request context. */
+export function safeWaitUntil(promise: Promise<unknown>): void {
+  try {
+    cfWaitUntil(promise)
+  } catch {
+    void promise.catch(() => {})
+  }
+}

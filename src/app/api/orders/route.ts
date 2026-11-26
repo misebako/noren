@@ -1,0 +1,18 @@
+import { jsonUpstreamError, requireResellerClient, unauthorizedSessionResponse, unconfiguredResponse } from '@/server/route-helpers'
+import { readBuyerTokenFromCookieHeader } from '@/server/session-cookies'
+
+export async function GET(request: Request) {
+  const client = requireResellerClient()
+  if (!client) return unconfiguredResponse()
+
+  const buyerToken = readBuyerTokenFromCookieHeader(request.headers.get('cookie'))
+  if (!buyerToken) return unauthorizedSessionResponse()
+
+  const orderId = new URL(request.url).searchParams.get('orderId')?.trim() || undefined
+  try {
+    const result = await client.listBuyerOrders(buyerToken, orderId ? { orderId } : undefined)
+    return Response.json(result)
+  } catch (err) {
+    return jsonUpstreamError(err)
+  }
+}
