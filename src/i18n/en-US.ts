@@ -18,12 +18,12 @@ export const enUSMessages: NorenMessages = {
   },
   account: {
     title: 'Account & Sessions',
-    subtitle: 'Manage your order-lookup sessions and local order history for this storefront. Security and balance changes stay on the main store.',
+    subtitle: 'Manage your signed-in order-lookup sessions and local order history on this browser.',
     signedInAs: 'Signed in as',
-    mainAccountLinked: 'Main Account Linked',
+    mainAccountLinked: 'Registered Account',
     guestOnlyBadge: 'Passwordless Email Lookup',
-    walletBalanceLabel: 'Main-Site Balance (Read-Only)',
-    walletManageHint: 'Top-ups, withdrawals, currency exchange, and passkey or password settings remain exclusively on the main store. Choose wallet payment on the hosted checkout desk.',
+    walletBalanceLabel: 'Available Balance',
+    walletManageHint: 'Available to apply directly toward orders at checkout.',
     sessionsTitle: 'Active Sessions',
     sessionsSubtitle: 'Browser sessions currently signed in to view orders with this email (valid for up to 30 days).',
     sessionsEmpty: 'No other active sessions found.',
@@ -81,7 +81,7 @@ export const enUSMessages: NorenMessages = {
     heroSubtitle: 'Browse digital goods, see live availability, dynamic quotes, and how each item is delivered.',
     heroBullets: [
       { strong: 'All fulfillment types', detail: 'Redeem codes, direct account top-ups, and live-quoted offers' },
-      { strong: 'Hosted checkout safety', detail: 'Protected payment desk with automatic receipt grant handoff' },
+      { strong: 'Secure checkout', detail: 'Protected checkout with instant confirmation and automatic order access' },
       { strong: 'Passwordless order access', detail: 'Verify by email OTP anytime to retrieve deliveries or submit inputs' },
     ],
     heroSecondaryCta: 'Help Center',
@@ -161,7 +161,7 @@ export const enUSMessages: NorenMessages = {
     stockAvailable: '{count} in Stock',
     stockUnlimited: 'Available Now',
     outOfStock: 'Sold Out',
-    stalePriceNotice: 'The live upstream fixed price has expired. Reload later to check for updated pricing.',
+    stalePriceNotice: 'The current live price has expired. Reload later to check for updated pricing.',
     quotingStatus: 'Requesting a live quote from the provider…',
     quoteDeclined: 'The provider declined this quote configuration. Check your details and try again.',
     quoteExpired: 'This quote has expired. Request a fresh quote to continue.',
@@ -170,7 +170,7 @@ export const enUSMessages: NorenMessages = {
     cancelQuote: 'Cancel',
     quoteValidUntil: time => `Quote valid until ${time}`,
     quoteCountdown: (mins, secs) => `${mins}m ${secs}s`,
-    credentialPrivacyNote: 'Sensitive credentials are encrypted solely for provider verification and fulfillment and are never displayed back.',
+    credentialPrivacyNote: 'Sensitive credentials are encrypted solely for order verification and fulfillment and are never displayed back.',
     backorderBadge: 'Backorder Eligible',
     targetAccount: 'Target Account',
     eligibility: 'Eligibility & Notes',
@@ -223,7 +223,7 @@ export const enUSMessages: NorenMessages = {
   },
   help: {
     title: 'Help',
-    subtitle: 'Learn how ordering, live quotes, hosted checkout, code delivery and order lookup work.',
+    subtitle: 'Learn how ordering, live quotes, secure checkout, code delivery and order lookup work.',
     searchPlaceholder: 'Search help topics',
     allTopics: 'All Topics',
     noMatches: 'No matching help articles.',
@@ -236,7 +236,7 @@ export const enUSMessages: NorenMessages = {
         id: 'delivery',
         topic: 'Orders & Delivery',
         question: 'Where do I find my redeem codes after payment?',
-        answer: 'After paying on the hosted checkout desk, you will be returned straight to your orders page with a one-time access grant. You can also sign in at any time using a 6-digit email verification code.',
+        answer: 'After completing payment at checkout, you will be returned straight to your orders page with instant access. You can also sign in at any time using a 6-digit email verification code.',
       },
       {
         id: 'dynamic-direct',
@@ -260,21 +260,21 @@ export const enUSMessages: NorenMessages = {
         id: 'cart',
         topic: 'Shopping Cart',
         question: 'What happens when I check out multiple items in my cart?',
-        answer: 'Selected fixed-price and live-quoted items are paid together in one hosted checkout session. Each line produces its own order record in My Orders so you can inspect deliveries independently.',
+        answer: 'Selected fixed-price and live-quoted items are paid together in one checkout session. Each line produces its own order record in My Orders so you can inspect deliveries independently.',
       },
     ],
   },
   about: {
     title: 'About Us',
-    subtitle: 'Browse digital goods, view live option availability, and check out through hosted payment protection.',
+    subtitle: 'Browse digital goods, view live option availability, and complete your order with protected checkout.',
     highlights: [
       {
-        title: 'Live Synced Catalog',
-        body: 'Product descriptions, option variants, inventory availability, dynamic quotes, and reference FX rates stay synced with the upstream catalog.',
+        title: 'Live Inventory & Pricing',
+        body: 'Product descriptions, option variants, real-time inventory availability, dynamic quotes, and reference FX rates stay continuously up to date.',
       },
       {
-        title: 'Hosted Secure Checkout',
-        body: 'Payments are handled on the official hosted checkout desk with instant confirmation and verified return grants.',
+        title: 'Secure Checkout',
+        body: 'Payments are processed through our encrypted checkout desk with multiple payment methods, real-time fraud protection, and instant confirmation.',
       },
       {
         title: 'Passwordless Order Recovery',
@@ -286,7 +286,7 @@ export const enUSMessages: NorenMessages = {
   },
   privacy: {
     title: 'Privacy Policy',
-    subtitle: 'How information is handled when browsing this storefront, managing your cart, and viewing orders.',
+    subtitle: 'How information is handled when browsing this store, managing your cart, and viewing orders.',
     sections: [
       {
         title: 'Information We Use',
@@ -294,7 +294,7 @@ export const enUSMessages: NorenMessages = {
       },
       {
         title: 'Payment & Session Security',
-        body: 'Payment processing occurs on the hosted checkout desk; payment card credentials are never stored by this storefront. Buyer order and quote sessions use HttpOnly cookies.',
+        body: 'Payment processing occurs on our secure checkout desk; payment card credentials are never stored by this store. Buyer order and quote sessions use HttpOnly cookies.',
       },
       {
         title: 'Your Controls',
@@ -449,7 +449,7 @@ export const enUSMessages: NorenMessages = {
     reseller_disabled: 'Store service is temporarily unavailable.',
     reseller_unconfigured: 'This storefront is still being set up. Please try again shortly.',
     reseller_sku_ineligible: 'This item is not eligible for purchase in this store.',
-    reseller_markup_invalid: 'Store pricing rules rejected this item. Please contact support.',
+    reseller_markup_invalid: 'This item is temporarily unavailable due to a pricing error. Please contact support.',
     sku_inactive: 'This item is no longer for sale.',
     insufficient_stock: 'Not enough stock. Reduce the quantity or remove this item.',
     invalid_quantity: 'Choose a valid quantity for this item.',
@@ -463,9 +463,9 @@ export const enUSMessages: NorenMessages = {
     quote_inputs_required: 'Configure this item and request a live quote before checking out.',
     quote_expired: 'This quote has expired. Request a new quote to continue.',
     quote_used: 'This quote has already been used for an order.',
-    price_expired: 'Upstream pricing has expired. Reload and try again.',
+    price_expired: 'The quoted price has expired. Reload and try again.',
     promo_unavailable: 'Promo code is invalid, inactive, expired, or below the minimum order amount.',
-    promo_below_cost_floor: 'This promo code cannot discount this item below its wholesale cost floor.',
+    promo_below_cost_floor: 'This promo code cannot be applied to this item.',
     already_delivered: 'This order is already delivered and cannot be cancelled.',
     not_delivered: 'This order is not yet delivered.',
   },
