@@ -15,15 +15,16 @@ export function HomeHero({
   categories: readonly ResellerCatalogCategory[]
 }) {
   const t = norenMessages[locale].storefront
+  const hero = store?.hero
 
   return (
     <SharedHomeHero
       LinkComponent={Link}
-      eyebrow={t.heroEyebrow}
+      eyebrow={hero?.eyebrow || t.heroEyebrow}
       title={store?.name || t.heroTitle}
-      highlight={t.heroHighlight}
-      description={t.heroSubtitle}
-      bullets={t.heroBullets}
+      highlight={hero?.highlight || t.heroHighlight}
+      description={hero?.description || t.heroSubtitle}
+      bullets={hero?.bullets && hero.bullets.length > 0 ? hero.bullets : t.heroBullets}
       primaryCta={t.viewAll}
       secondaryCta={t.heroSecondaryCta}
       panelTitle={t.heroPanelTitle}
