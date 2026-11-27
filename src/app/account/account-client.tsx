@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ActionIcon,
   Alert,
@@ -12,6 +12,7 @@ import {
   CopyButton,
   DataList,
   EmptyState,
+  Grid,
   Group,
   Modal,
   Paper,
@@ -22,12 +23,40 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
-import type { ResellerBuyerProfileResponse, ResellerLocale, ResellerPublicInfo } from '@misebako/sdk/schemas'
-import { Check, Copy, Laptop, LogOut, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  resolvePublicBotCheck,
+  type ResellerBuyerProfileResponse,
+  type ResellerLocale,
+  type ResellerPhoneConfigResponse,
+  type ResellerPhoneSendInput,
+  type ResellerPhoneSendResponse,
+  type ResellerPhoneVerifyInput,
+  type ResellerPhoneVerifyResponse,
+  type ResellerPublicInfo,
+} from '@misebako/sdk/schemas'
+import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
+import { Check, Copy, Laptop, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
-import { norenMessages } from '@/i18n'
+import { localizedNorenError, norenMessages } from '@/i18n'
 import { forgetRecentOrders, readRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
+
+class NorenApiError extends Error {
+  readonly code: string
+  constructor(code: string) {
+    super(code)
+    this.code = code
+  }
+}
+
+async function fetchNorenJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { cache: 'no-store', ...init })
+  const payload = (await res.json().catch(() => ({}))) as { code?: string }
+  if (!res.ok) {
+    throw new NorenApiError(payload.code ?? 'network')
+  }
+  return payload as T
+}
 
 export function AccountClient({
   locale,
@@ -44,12 +73,22 @@ export function AccountClient({
   const session = liveSession ?? initialSession
   const t = norenMessages[locale].account
   const ordT = norenMessages[locale].orders
+  const pCopy = norenMessages[locale].phone
+  const botLabels = norenMessages[locale].botCheck
+
+  const resolvedBotCheck = useMemo(() => resolvePublicBotCheck(store), [store])
 
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmRevokeId, setConfirmRevokeId] = useState('')
   const [revokeAllOpen, setRevokeAllOpen] = useState(false)
+  const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
+  const [verifyEmailOpen, setVerifyEmailOpen] = useState(false)
   const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
+
+  const phoneVerified = Boolean(session?.phone?.verified)
+  const phoneMask = session?.phone?.mask ?? null
+  const showPhoneCard = Boolean(session && (session.smsEnabled || phoneVerified))
 
   useEffect(() => {
     setRecentOrders(readRecentOrders())
@@ -181,6 +220,58 @@ export function AccountClient({
             </Paper>
           )}
 
+          {showPhoneCard && (
+            <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }} id="phone">
+              <Grid gap="lg" align="center">
+                <Grid.Col span={{ base: 12, md: 5 }}>
+                  <Group gap="xs">
+                    <ThemeIcon variant="light" radius="md" size="md" color={phoneVerified ? 'teal' : 'gray'}>
+                      <Smartphone size={16} aria-hidden />
+                    </ThemeIcon>
+                    <Title order={2} size="h4">{pCopy.sectionTitle}</Title>
+                    <Badge color={phoneVerified ? 'teal' : 'gray'} variant="light" size="sm">
+                      {phoneVerified ? pCopy.verifiedBadge : pCopy.unverifiedBadge}
+                    </Badge>
+                  </Group>
+                </Grid.Col>
+                <Grid.Col span={{ base: 12, md: 7 }}>
+                  <Stack gap="sm">
+                    {phoneVerified && phoneMask && (
+                      <Group gap="xs">
+                        <Text size="sm" c="dimmed">{pCopy.currentPhone}:</Text>
+                        <Text size="sm" fw={600} className="tabular-nums">{phoneMask}</Text>
+                      </Group>
+                    )}
+                    {!session.mailboxVerified ? (
+                      <Stack gap="xs" align="flex-start">
+                        <Text size="xs" c="dimmed">{pCopy.verifyEmailFirstHint}</Text>
+                        <Button
+                          variant="light"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setVerifyEmailOpen(true)}
+                        >
+                          {pCopy.verifyEmailFirstButton}
+                        </Button>
+                      </Stack>
+                    ) : (
+                      <Group gap="xs">
+                        <Button
+                          variant={phoneVerified ? 'light' : 'filled'}
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')}
+                        >
+                          {phoneVerified ? pCopy.rebindButton : pCopy.bindButton}
+                        </Button>
+                      </Group>
+                    )}
+                  </Stack>
+                </Grid.Col>
+              </Grid>
+            </Paper>
+          )}
+
           <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
             <Stack gap="md">
               <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
@@ -302,6 +393,70 @@ export function AccountClient({
               }}
             />
           )}
+
+          <PhoneVerifyModal
+            opened={phoneModalMode !== null}
+            mode={phoneModalMode ?? 'bind'}
+            locale={locale}
+            botCheck={resolvedBotCheck}
+            labels={{
+              modalBindTitle: pCopy.modalBindTitle,
+              modalRebindTitle: pCopy.modalRebindTitle,
+              unavailableNotice: pCopy.unavailableNotice,
+              rebindStep1Title: pCopy.rebindStep1Title,
+              rebindStep1Desc: pCopy.rebindStep1Desc,
+              oldPhoneLostHint: pCopy.oldPhoneLostHint,
+              rebindStep2Title: pCopy.rebindStep2Title,
+              rebindStep2Desc: pCopy.rebindStep2Desc,
+              callingCodeLabel: pCopy.callingCodeLabel,
+              phoneNumberLabel: pCopy.phoneNumberLabel,
+              phoneNumberPlaceholder: pCopy.phoneNumberPlaceholder,
+              codeLabel: pCopy.codeLabel,
+              sendCode: pCopy.sendCode,
+              resendIn: pCopy.resendIn,
+              verifyAndBind: pCopy.verifyAndBind,
+              verifyOldContinue: pCopy.verifyOldContinue,
+              verifyAndRebind: pCopy.verifyAndRebind,
+              codeSentHint: pCopy.codeSentHint,
+              botCheck: botLabels,
+            }}
+            formatError={code => localizedNorenError(locale, code, pCopy.failedFallback)}
+            onLoadConfig={() => fetchNorenJson<ResellerPhoneConfigResponse>('/api/auth/phone/config')}
+            onSendCode={(input: ResellerPhoneSendInput) =>
+              fetchNorenJson<ResellerPhoneSendResponse>('/api/auth/phone/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...input, locale }),
+              })}
+            onVerifyCode={(input: ResellerPhoneVerifyInput) =>
+              fetchNorenJson<ResellerPhoneVerifyResponse>('/api/auth/phone/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(input),
+              })}
+            onClose={() => setPhoneModalMode(null)}
+            onVerified={res => {
+              setPhoneModalMode(null)
+              setNotice(res.purpose === 'rebind_new' ? pCopy.rebindSuccess : pCopy.bindSuccess)
+              void refresh()
+            }}
+          />
+
+          <Modal
+            opened={verifyEmailOpen}
+            onClose={() => setVerifyEmailOpen(false)}
+            title={pCopy.verifyEmailFirstButton}
+            centered
+          >
+            <OtpSigninCard
+              locale={locale}
+              store={store}
+              onVerified={() => {
+                setVerifyEmailOpen(false)
+                setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')
+              }}
+            />
+          </Modal>
 
           <Modal
             opened={revokeAllOpen}

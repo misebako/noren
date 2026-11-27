@@ -367,5 +367,36 @@ export interface NorenMessages {
     retry: string
     reload: string
   }
+  phone: {
+    sectionTitle: string
+    verifiedBadge: string
+    unverifiedBadge: string
+    currentPhone: string
+    bindButton: string
+    rebindButton: string
+    verifyEmailFirstHint: string
+    verifyEmailFirstButton: string
+    unavailableNotice: string
+    modalBindTitle: string
+    modalRebindTitle: string
+    rebindStep1Title: string
+    rebindStep1Desc: (mask: string) => string
+    oldPhoneLostHint: string
+    rebindStep2Title: string
+    rebindStep2Desc: string
+    callingCodeLabel: string
+    phoneNumberLabel: string
+    phoneNumberPlaceholder: string
+    codeLabel: string
+    sendCode: string
+    resendIn: (sec: number) => string
+    verifyAndBind: string
+    verifyOldContinue: string
+    verifyAndRebind: string
+    codeSentHint: (mask: string) => string
+    bindSuccess: string
+    rebindSuccess: string
+    failedFallback: string
+  }
   errors: Record<string, string>
 }
