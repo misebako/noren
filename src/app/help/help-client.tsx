@@ -143,7 +143,7 @@ export function HelpClient({
             value={query}
             onChange={e => setQuery(e.currentTarget.value)}
           />
-          {(query || topic !== 'all') && (
+          {topic !== 'all' && (
             <Anchor
               component="button"
               type="button"
@@ -153,7 +153,7 @@ export function HelpClient({
                 setTopic('all')
               }}
             >
-              {t.clearSearch}
+              {t.clearFilters}
             </Anchor>
           )}
         </Group>
@@ -161,10 +161,13 @@ export function HelpClient({
 
       {!hasAnyMatches ? (
         <Paper withBorder radius="md" p="xl">
-          <EmptyState icon={<HelpCircle aria-hidden="true" />} title={t.noMatches}>
+          <EmptyState
+            icon={<HelpCircle aria-hidden="true" />}
+            title={query.trim() ? t.noMatchesFor(query.trim()) : t.noMatches}
+          >
             <EmptyState.Actions>
               <Button variant="default" onClick={() => { setQuery(''); setTopic('all') }}>
-                {t.clearSearch}
+                {t.clearFilters}
               </Button>
             </EmptyState.Actions>
           </EmptyState>
@@ -191,7 +194,7 @@ export function HelpClient({
                       <Text component="summary" py="sm" fw={500} style={{ cursor: 'pointer' }}>
                         {item.question}
                       </Text>
-                      <Text pb="md" size="sm" c="dimmed" lh={1.7} style={{ whiteSpace: 'pre-line' }}>
+                      <Text pb="md" size="sm" c="dimmed" lh={1.7} maw="68ch" style={{ whiteSpace: 'pre-line' }}>
                         {item.answer}
                       </Text>
                     </Paper>

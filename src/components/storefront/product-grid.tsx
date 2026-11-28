@@ -63,10 +63,14 @@ export function HomeProducts({
 
       {featured.length === 0 ? (
         <Paper withBorder p="xl">
-          <EmptyState icon={<PackageOpen aria-hidden="true" />} title={t.emptyFeatured}>
+          <EmptyState
+            icon={<PackageOpen aria-hidden="true" />}
+            title={t.emptyFeatured}
+            description={t.emptyCatalogHint}
+          >
             <EmptyState.Actions>
-              <Button component={Link} href="/products" variant="default">
-                {t.viewAll}
+              <Button component={Link} href="/help" variant="default">
+                {t.heroSecondaryCta}
               </Button>
             </EmptyState.Actions>
           </EmptyState>
@@ -205,7 +209,7 @@ export function ProductDirectory({
             pos={{ sm: 'sticky' }}
             top="var(--mantine-spacing-lg)"
           >
-            <Text component="h2" id="category-title" fw={600}>
+            <Text id="category-title" size="sm" fw={600} c="dimmed">
               {t.categories}
             </Text>
             <Flex
@@ -213,7 +217,8 @@ export function ProductDirectory({
               aria-label={t.categories}
               gap={4}
               direction={{ base: 'row', sm: 'column' }}
-              style={{ overflow: 'auto' }}
+              wrap={{ base: 'wrap', sm: 'nowrap' }}
+              style={{ overflowY: 'auto', scrollbarGutter: 'stable' }}
               mah={{ sm: '75dvh' }}
             >
               <NavLink
@@ -221,7 +226,6 @@ export function ProductDirectory({
                 active={selectedCategory === null}
                 aria-current={selectedCategory === null ? 'page' : undefined}
                 w={{ base: 'max-content', sm: '100%' }}
-                style={{ flexShrink: 0 }}
                 bdrs="sm"
                 onClick={() => updateCategory(null)}
               />
@@ -232,7 +236,6 @@ export function ProductDirectory({
                   active={selectedCategory === cat.slug}
                   aria-current={selectedCategory === cat.slug ? 'page' : undefined}
                   w={{ base: 'max-content', sm: '100%' }}
-                  style={{ flexShrink: 0 }}
                   bdrs="sm"
                   onClick={() => updateCategory(cat.slug)}
                 />
@@ -281,7 +284,7 @@ export function ProductDirectory({
                 aria-label={t.searchPlaceholder}
                 placeholder={t.searchPlaceholder}
                 leftSection={<Search size={16} aria-hidden="true" />}
-                rightSection={search ? <CloseButton onClick={() => setSearch('')} aria-label={t.clearFilters} /> : null}
+                rightSection={search ? <CloseButton onClick={() => setSearch('')} aria-label={t.clearSearch} /> : null}
                 value={search}
                 onChange={e => setSearch(e.currentTarget.value)}
                 maxLength={120}
@@ -294,15 +297,24 @@ export function ProductDirectory({
               <EmptyState
                 icon={<PackageOpen aria-hidden="true" />}
                 withIndicatorBackground
-                title={catalog.items.length ? t.noSearchMatches : t.emptyCatalog}
+                title={
+                  catalog.items.length
+                    ? (search.trim() ? t.noSearchMatchesFor(search.trim()) : t.noSearchMatches)
+                    : t.emptyCatalog
+                }
+                description={!catalog.items.length ? t.emptyCatalogHint : undefined}
               >
-                {catalog.items.length > 0 && (
-                  <EmptyState.Actions>
+                <EmptyState.Actions>
+                  {catalog.items.length > 0 ? (
                     <Button variant="default" onClick={handleClear}>
                       {t.clearFilters}
                     </Button>
-                  </EmptyState.Actions>
-                )}
+                  ) : (
+                    <Button component={Link} href="/help" variant="default">
+                      {t.heroSecondaryCta}
+                    </Button>
+                  )}
+                </EmptyState.Actions>
               </EmptyState>
             </Paper>
           ) : (

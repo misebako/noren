@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ locale?: string; next?: string }>
+  searchParams: Promise<{ locale?: string; next?: string; grant?: string }>
 }) {
   const sp = await searchParams
   const locale = await getServerLocale(sp.locale)
@@ -26,7 +26,7 @@ export default async function AccountPage({
   const store = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
 
   let initialSession: ResellerBuyerProfileResponse | null = null
-  if (buyerToken) {
+  if (buyerToken && !sp.grant) {
     const client = getResellerClient()
     if (client) {
       try {
@@ -45,6 +45,7 @@ export default async function AccountPage({
       locale={locale}
       store={store}
       initialSession={initialSession}
+      initialGrant={sp.grant ?? null}
       nextPath={sp.next ?? null}
     />
   )

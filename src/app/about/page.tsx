@@ -43,10 +43,10 @@ export default async function AboutPage({
         </Stack>
       ))}
 
-      <Stack component="section" aria-labelledby="support" align="start" gap="xs">
-        <Title order={2} size="h3" id="support">{t.contactHeading}</Title>
-        <Text lh={1.7}>{t.contactBody}</Text>
-        {(store?.supportEmail || activeSocials.length > 0) && (
+      {(store?.supportEmail || activeSocials.length > 0) && (
+        <Stack component="section" aria-labelledby="support" align="start" gap="xs">
+          <Title order={2} size="h3" id="support">{t.contactHeading}</Title>
+          <Text lh={1.7}>{t.contactBody}</Text>
           <Group gap="md" wrap="wrap">
             {store?.supportEmail && (
               <Anchor href={mailtoHref(store.supportEmail)}>
@@ -59,8 +59,8 @@ export default async function AboutPage({
               </Anchor>
             ))}
           </Group>
-        )}
-      </Stack>
+        </Stack>
+      )}
 
       <Box>
         <Anchor component={Link} href="/products">

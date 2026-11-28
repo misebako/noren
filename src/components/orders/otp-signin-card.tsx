@@ -25,12 +25,29 @@ interface OtpSigninCardProps {
   botCheck?: PublicBotCheck
   nextPath?: string | null
   onVerified?: () => void
+  embedded?: boolean
+  title?: string
+  subtitle?: string
 }
 
 function sanitizeNextPath(candidate?: string | null): string | null {
   if (!candidate) return null
   if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\')) return null
   return candidate
+}
+
+function resolveGrantReturnPath(candidate?: string | null): string {
+  const safe = sanitizeNextPath(candidate)
+  if (safe && /^\/(?:account|orders(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)$/i.test(safe)) {
+    return safe
+  }
+  if (typeof window !== 'undefined') {
+    const current = window.location.pathname
+    if (/^\/(?:account|orders(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)$/i.test(current)) {
+      return current
+    }
+  }
+  return '/orders'
 }
 
 export function OtpSigninCard({
@@ -42,6 +59,9 @@ export function OtpSigninCard({
   botCheck,
   nextPath,
   onVerified,
+  embedded = false,
+  title,
+  subtitle,
 }: OtpSigninCardProps) {
   const router = useRouter()
   const { refresh, broadcastAuth } = useBuyer()
@@ -66,6 +86,7 @@ export function OtpSigninCard({
   const [codeSent, setCodeSent] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [sending, setSending] = useState(false)
+  const [redirecting, setRedirecting] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -96,7 +117,7 @@ export function OtpSigninCard({
 
   async function handleSendCode(e: FormEvent) {
     e.preventDefault()
-    if (!email.trim() || sending || verifying) return
+    if (!email.trim() || sending || verifying || redirecting) return
     if (codeSent && resendCooldown > 0) return
     if (!codeSent && check.blocked) return
 
@@ -118,9 +139,14 @@ export function OtpSigninCard({
           email: email.trim(),
           ...(botCheckToken ? { botCheckToken } : {}),
           locale,
+          nextPath: resolveGrantReturnPath(safeNext),
         }),
       })
-      const payload = await res.json().catch(() => ({})) as { code?: string }
+      const payload = await res.json().catch(() => ({})) as {
+        code?: string
+        method?: 'email' | 'main_auth'
+        authorizeUrl?: string
+      }
       if (!res.ok) {
         if (payload.code === 'bot_check_required') {
           if (codeSent) {
@@ -133,6 +159,12 @@ export function OtpSigninCard({
         }
         return
       }
+      if (payload.method === 'main_auth' && payload.authorizeUrl) {
+        setRedirecting(true)
+        setNotice(t.redirectingSignIn)
+        window.location.assign(payload.authorizeUrl)
+        return
+      }
       setCodeSent(true)
       setResendCooldown(60)
       setNotice(t.codeSentToast)
@@ -140,7 +172,7 @@ export function OtpSigninCard({
       if (cause instanceof BotCheckError) {
         setError(localizedNorenError(locale, cause.code, t.authFailed))
       } else {
-        setError(t.authFailed)
+        setError(localizedNorenError(locale, 'upstream_unreachable', t.authFailed))
       }
     } finally {
       if (usedBotToken || check.response) check.reset()
@@ -151,7 +183,7 @@ export function OtpSigninCard({
   async function handleVerifyCode(e: FormEvent) {
     e.preventDefault()
     if (!email.trim()) {
-      setError(t.authFailed)
+      setError(localizedNorenError(locale, 'invalid_request', t.authFailed))
       return
     }
     if (!/^\d{6}$/.test(code.trim())) {
@@ -188,100 +220,113 @@ export function OtpSigninCard({
         router.refresh()
       }
     } catch {
-      setError(t.authFailed)
+      setError(localizedNorenError(locale, 'upstream_unreachable', t.authFailed))
     } finally {
       setVerifying(false)
     }
   }
 
-  return (
-    <Paper withBorder radius="md" p="lg" maw={480} mx="auto">
-      <Stack gap="md">
+  const heading = title !== undefined ? title : t.signInTitle
+  const description = subtitle !== undefined ? subtitle : t.signInSubtitle
+
+  const content = (
+    <Stack gap="md">
+      {(heading || description) && (
         <div>
-          <Title order={2} size="h4">{t.signInTitle}</Title>
-          <Text size="sm" c="dimmed" mt={4}>
-            {t.signInSubtitle}
-          </Text>
+          {heading && <Title order={2} size="h4">{heading}</Title>}
+          {description && (
+            <Text size="sm" c="dimmed" mt={heading ? 4 : 0}>
+              {description}
+            </Text>
+          )}
         </div>
+      )}
 
-        {notice && (
-          <Alert color="teal" variant="light" role="status">
-            {notice}
-          </Alert>
-        )}
-        {error && (
-          <Alert color="red" variant="light" role="alert">
-            {error}
-          </Alert>
-        )}
+      {notice && (
+        <Alert color="teal" variant="light" role="status">
+          {notice}
+        </Alert>
+      )}
+      {error && (
+        <Alert color="red" variant="light" role="alert">
+          {error}
+        </Alert>
+      )}
 
-        <form onSubmit={codeSent ? handleVerifyCode : handleSendCode}>
-          <Stack gap="sm">
-            <TextInput
-              type="email"
+      <form onSubmit={codeSent ? handleVerifyCode : handleSendCode}>
+        <Stack gap="sm">
+          <TextInput
+            type="email"
+            required
+            autoComplete="email"
+            label={t.emailLabel}
+            placeholder={t.emailPlaceholder}
+            leftSection={<Mail size={16} aria-hidden="true" />}
+            value={email}
+            onChange={e => setEmail(e.currentTarget.value)}
+            disabled={sending || verifying || redirecting || codeSent}
+          />
+
+          {!codeSent && check.field}
+
+          {codeSent && (
+            <OtpCodeInput
               required
-              autoComplete="email"
-              label={t.emailLabel}
-              placeholder={t.emailPlaceholder}
-              leftSection={<Mail size={16} />}
-              value={email}
-              onChange={e => setEmail(e.currentTarget.value)}
-              disabled={sending || verifying || codeSent}
+              label={t.codeLabel}
+              value={code}
+              onChange={next => {
+                setCode(next)
+                if (otpError) setOtpError(null)
+              }}
+              error={otpError ?? undefined}
+              disabled={verifying}
+              autoFocus
             />
+          )}
 
-            {!codeSent && check.field}
-
-            {codeSent && (
-              <OtpCodeInput
-                required
-                label={t.codeLabel}
-                value={code}
-                onChange={next => {
-                  setCode(next)
-                  if (otpError) setOtpError(null)
-                }}
-                error={otpError ?? undefined}
-                disabled={verifying}
-                autoFocus
-              />
-            )}
-
-            {!codeSent ? (
-              <Button type="submit" loading={sending} disabled={check.blocked}>
-                {sending ? t.sendingCode : t.sendCode}
-              </Button>
-            ) : (
-              <Group justify="space-between" gap="xs" wrap="wrap">
-                <Group gap="xs">
-                  <Button
-                    type="button"
-                    variant="subtle"
-                    size="xs"
-                    onClick={handleSendCode}
-                    loading={sending}
-                    disabled={verifying || resendCooldown > 0}
-                  >
-                    {resendCooldown > 0 ? t.resendIn(resendCooldown) : t.resendCode}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="subtle"
-                    color="gray"
-                    size="xs"
-                    onClick={handleStartOver}
-                    disabled={sending || verifying}
-                  >
-                    {t.startOver}
-                  </Button>
-                </Group>
-                <Button type="submit" loading={verifying} disabled={code.trim().length !== 6}>
-                  {verifying ? t.verifyingCode : t.verifyCode}
+          {!codeSent ? (
+            <Button type="submit" loading={sending || redirecting} disabled={check.blocked || redirecting}>
+              {redirecting ? t.redirectingSignIn : sending ? t.sendingCode : t.sendCode}
+            </Button>
+          ) : (
+            <Group justify="space-between" gap="xs" wrap="wrap">
+              <Group gap="xs">
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="xs"
+                  onClick={handleSendCode}
+                  loading={sending}
+                  disabled={verifying || resendCooldown > 0}
+                >
+                  {resendCooldown > 0 ? t.resendIn(resendCooldown) : t.resendCode}
+                </Button>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  color="gray"
+                  size="xs"
+                  onClick={handleStartOver}
+                  disabled={sending || verifying}
+                >
+                  {t.startOver}
                 </Button>
               </Group>
-            )}
-          </Stack>
-        </form>
-      </Stack>
+              <Button type="submit" loading={verifying} disabled={code.trim().length !== 6}>
+                {verifying ? t.verifyingCode : t.verifyCode}
+              </Button>
+            </Group>
+          )}
+        </Stack>
+      </form>
+    </Stack>
+  )
+
+  if (embedded) return content
+
+  return (
+    <Paper withBorder radius="md" p="lg" maw={480} mx="auto">
+      {content}
     </Paper>
   )
 }

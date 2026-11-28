@@ -11,6 +11,7 @@ export interface NorenMessages {
   nav: {
     skip: string
     navLabel: string
+    defaultStoreName: string
     home: string
     products: string
     help: string
@@ -34,6 +35,7 @@ export interface NorenMessages {
     sessionsTitle: string
     sessionsSubtitle: string
     sessionsEmpty: string
+    sessionsEmptyHint: string
     currentDevice: string
     otherDevice: string
     signedInAt: string
@@ -42,12 +44,14 @@ export interface NorenMessages {
     revokeConfirm: string
     cancel: string
     revokeOthers: string
+    revokeOthersConfirm: string
     revokeAll: string
     revokeAllTitle: string
     revokeAllHint: string
     revokeAllConfirm: string
     revokedOne: string
     revokedOthers: (count: number) => string
+    actionError: string
     refresh: string
     recentOrdersTitle: string
     recentOrdersHint: string
@@ -63,13 +67,17 @@ export interface NorenMessages {
   }
   region: {
     title: string
+    ariaLabel: (language: string, currency: string) => string
     language: string
     currency: string
     back: string
     search: string
+    clearSearch: string
     searchCurrency: string
     noLanguage: string
+    noLanguageFor: (query: string) => string
     noCurrency: string
+    noCurrencyFor: (query: string) => string
     missingFx: string
     missingRate: (currency: string, base: string) => string
   }
@@ -82,6 +90,7 @@ export interface NorenMessages {
     viewAll: string
     featured: string
     emptyFeatured: string
+    emptyCatalogHint: string
     heroEyebrow: string
     heroTitle: string
     heroHighlight: string
@@ -90,7 +99,7 @@ export interface NorenMessages {
     heroSecondaryCta: string
     heroPanelTitle: string
     inStock: string
-    stockRemaining: string
+    stockRemaining: (count: number) => string
     backorder: string
     outOfStock: string
     dynamicPriceLabel: string
@@ -100,6 +109,8 @@ export interface NorenMessages {
     viewDetails: string
     emptyCatalog: string
     noSearchMatches: string
+    noSearchMatchesFor: (query: string) => string
+    clearSearch: string
     clearFilters: string
     supportLabel: string
     announcementLabel: string
@@ -159,9 +170,10 @@ export interface NorenMessages {
     cartLimit: (max: number) => string
     checkoutRedirecting: string
     checkoutError: string
-    requiredFieldError: string
+    quoteError: string
+    requiredFieldError: (field: string) => string
     detailsHeading: string
-    stockAvailable: string
+    stockAvailable: (count: number) => string
     stockUnlimited: string
     outOfStock: string
     stalePriceNotice: string
@@ -172,6 +184,7 @@ export interface NorenMessages {
     getQuote: string
     cancelQuote: string
     quoteValidUntil: (time: string) => string
+    quoteValidWithCountdown: (time: string, mins: number, secs: number) => string
     quoteCountdown: (mins: number, secs: number) => string
     credentialPrivacyNote: string
     backorderBadge: string
@@ -180,6 +193,7 @@ export interface NorenMessages {
     stepRange: (min: string, max: string, step: string) => string
     invalidStep: string
     toggleSecret: string
+    selectPlaceholder: string
   }
   gallery: {
     title: string
@@ -195,10 +209,15 @@ export interface NorenMessages {
     summary: string
     selectAll: string
     select: (title: string) => string
+    removeItemAria: (title: string) => string
+    quantityAria: (title: string) => string
     empty: string
     emptyHint: string
     browse: string
+    viewCart: string
     remove: string
+    removeConfiguredError: string
+    addConfiguredError: string
     reQuote: string
     expiredBadge: string
     validUntilLabel: (time: string) => string
@@ -230,7 +249,9 @@ export interface NorenMessages {
     searchPlaceholder: string
     allTopics: string
     noMatches: string
+    noMatchesFor: (query: string) => string
     clearSearch: string
+    clearFilters: string
     contactTitle: string
     contactHint: string
     openOrders: string
@@ -272,6 +293,7 @@ export interface NorenMessages {
     emailPlaceholder: string
     sendCode: string
     sendingCode: string
+    redirectingSignIn: string
     codeSentToast: string
     codeLabel: string
     verifyCode: string
@@ -283,12 +305,15 @@ export interface NorenMessages {
     walletBalanceLabel: string
     signOut: string
     emptyOrders: string
+    emptyOrdersHint: string
     noOrdersMatch: string
+    noOrdersMatchFor: (query: string) => string
     filterLabel: string
     allStatuses: string
     openStatuses: string
     clearFilter: string
     browse: string
+    searchOrderHint: string
     searchOrderPlaceholder: string
     searchOrderAction: string
     clearSearch: string
@@ -321,6 +346,7 @@ export interface NorenMessages {
     reasonLabels: Record<string, string>
     unknownReason: string
     quantityLabel: string
+    quantityText: (qty: number) => string
     totalPaidLabel: string
     createdAtLabel: string
     deliveriesTitle: string
@@ -376,6 +402,8 @@ export interface NorenMessages {
     rebindButton: string
     verifyEmailFirstHint: string
     verifyEmailFirstButton: string
+    verifyEmailTitle: string
+    verifyEmailSubtitle: string
     unavailableNotice: string
     modalBindTitle: string
     modalRebindTitle: string

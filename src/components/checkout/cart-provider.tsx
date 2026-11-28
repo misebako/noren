@@ -99,7 +99,7 @@ interface CartContextValue {
   clear: () => void
   refreshConfigured: () => Promise<void>
   addConfigured: (priceRequestId: string, replacePriceRequestId?: string) => Promise<{ ok: boolean; code?: string }>
-  removeConfigured: (priceRequestId: string) => Promise<void>
+  removeConfigured: (priceRequestId: string) => Promise<{ ok: boolean; code?: string }>
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
@@ -255,12 +255,16 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ priceRequestId, save: false }),
       })
-      const payload = await res.json().catch(() => ({})) as { items?: ResellerQuotedSnapshot[] }
-      if (res.ok && payload.items) {
+      const payload = await res.json().catch(() => ({})) as { items?: ResellerQuotedSnapshot[]; code?: string }
+      if (!res.ok) {
+        return { ok: false, code: payload.code }
+      }
+      if (payload.items) {
         setConfiguredItems(payload.items)
       }
+      return { ok: true }
     } catch {
-      // Ignore network errors on removal
+      return { ok: false, code: 'upstream_unreachable' }
     }
   }, [])
 
@@ -324,7 +328,7 @@ export function useCart(): CartContextValue {
       clear: () => undefined,
       refreshConfigured: async () => undefined,
       addConfigured: async () => ({ ok: false }),
-      removeConfigured: async () => undefined,
+      removeConfigured: async () => ({ ok: false }),
     }
   }
   return ctx
@@ -345,7 +349,7 @@ export function CartLink({ locale, active = false }: { locale: ResellerLocale; a
         component={Link}
         href="/cart"
         prefetch={false}
-        variant="subtle"
+        variant={active ? 'light' : 'subtle'}
         color="gray"
         size="input-sm"
         aria-current={active ? 'page' : undefined}
@@ -367,7 +371,7 @@ export function CartItemBadge({ locale, skuId }: { locale: ResellerLocale; skuId
         {norenMessages[locale].product.inCart(count)}
       </Badge>
       <Text component={Link} href="/cart" size="xs" td="underline">
-        {norenMessages[locale].nav.cart}
+        {norenMessages[locale].cart.viewCart}
       </Text>
     </Group>
   )

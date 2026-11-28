@@ -14,6 +14,7 @@ import {
   EmptyState,
   Grid,
   Group,
+  Loader,
   Modal,
   Paper,
   Stack,
@@ -38,6 +39,7 @@ import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
 import { Check, Copy, Laptop, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
+import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { forgetRecentOrders, readRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
 
@@ -62,11 +64,13 @@ export function AccountClient({
   locale,
   store,
   initialSession,
+  initialGrant = null,
   nextPath,
 }: {
   locale: ResellerLocale
   store: ResellerPublicInfo | null
   initialSession: ResellerBuyerProfileResponse | null
+  initialGrant?: string | null
   nextPath?: string | null
 }) {
   const { session: liveSession, refresh, signOut } = useBuyer()
@@ -76,12 +80,21 @@ export function AccountClient({
   const pCopy = norenMessages[locale].phone
   const botLabels = norenMessages[locale].botCheck
 
+  const { exchanging, exchangeError } = useGrantExchange({
+    initialGrant,
+    errorFallback: ordT.exchangeFailed,
+    replacePath: '/account',
+  })
+
   const resolvedBotCheck = useMemo(() => resolvePublicBotCheck(store), [store])
 
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [confirmRevokeId, setConfirmRevokeId] = useState('')
+  const [confirmRevokeOthers, setConfirmRevokeOthers] = useState(false)
   const [revokeAllOpen, setRevokeAllOpen] = useState(false)
+  const [revokeAllError, setRevokeAllError] = useState<string | null>(null)
   const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
   const [verifyEmailOpen, setVerifyEmailOpen] = useState(false)
   const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
@@ -94,15 +107,22 @@ export function AccountClient({
     setRecentOrders(readRecentOrders())
   }, [session?.email])
 
-  const formatDate = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  const formatDate = (iso: string) => (
+    <time dateTime={iso} suppressHydrationWarning>
+      {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))}
+    </time>
+  )
 
   async function handleRefresh() {
     if (busy) return
     setBusy(true)
     setNotice(null)
+    setActionError(null)
     try {
-      await refresh()
+      const ok = await refresh()
+      if (!ok) {
+        setActionError(t.actionError)
+      }
     } finally {
       setBusy(false)
     }
@@ -112,10 +132,15 @@ export function AccountClient({
     if (busy) return
     setBusy(true)
     setNotice(null)
+    setActionError(null)
     try {
       const res = await signOut({ scope: 'one', sessionId })
+      if (!res.ok) {
+        setActionError(localizedNorenError(locale, res.code, t.actionError))
+        return
+      }
       setConfirmRevokeId('')
-      if (res && !res.signedOut) {
+      if (!res.data.signedOut) {
         setNotice(t.revokedOne)
       }
     } finally {
@@ -127,11 +152,15 @@ export function AccountClient({
     if (busy) return
     setBusy(true)
     setNotice(null)
+    setActionError(null)
     try {
       const res = await signOut({ scope: 'others' })
-      if (res) {
-        setNotice(t.revokedOthers(res.revokedCount))
+      if (!res.ok) {
+        setActionError(localizedNorenError(locale, res.code, t.actionError))
+        return
       }
+      setConfirmRevokeOthers(false)
+      setNotice(t.revokedOthers(res.data.revokedCount))
     } finally {
       setBusy(false)
     }
@@ -141,8 +170,13 @@ export function AccountClient({
     if (busy) return
     setBusy(true)
     setNotice(null)
+    setRevokeAllError(null)
     try {
-      await signOut({ scope: 'all' })
+      const res = await signOut({ scope: 'all' })
+      if (!res.ok) {
+        setRevokeAllError(localizedNorenError(locale, res.code, t.actionError))
+        return
+      }
       setRevokeAllOpen(false)
     } finally {
       setBusy(false)
@@ -151,18 +185,31 @@ export function AccountClient({
 
   return (
     <Stack gap="lg" maw={760} mx="auto">
-      {!session ? (
+      {exchanging ? (
+        <Paper withBorder radius="md" p="xl">
+          <Group gap="sm" justify="center" role="status">
+            <Loader size="sm" />
+            <Text size="sm" c="dimmed">{ordT.exchangingGrant}</Text>
+          </Group>
+        </Paper>
+      ) : !session ? (
         <Stack gap="lg">
           <Stack gap={4}>
             <Title order={1} size="h2">{t.title}</Title>
             <Text size="sm" c="dimmed">{t.subtitle}</Text>
           </Stack>
+          {exchangeError && (
+            <Alert color="red" variant="light" role="alert">
+              {exchangeError}
+            </Alert>
+          )}
           <OtpSigninCard locale={locale} store={store} nextPath={nextPath ?? '/account'} />
           {recentOrders.length > 0 && (
             <RecentOrdersCard
               title={t.recentOrdersTitle}
               hint={t.recentOrdersHint}
               forgetLabel={t.forgetRecentOrders}
+              cancelLabel={t.cancel}
               copyLabel={ordT.copyOrderId}
               copiedLabel={ordT.orderIdCopied}
               entries={recentOrders}
@@ -205,14 +252,25 @@ export function AccountClient({
             </Alert>
           )}
 
+          {actionError && (
+            <Alert color="red" variant="light" role="alert">
+              <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+                <Text size="sm">{actionError}</Text>
+                <Button size="xs" variant="default" disabled={busy} onClick={() => void handleRefresh()}>
+                  {t.refresh}
+                </Button>
+              </Group>
+            </Alert>
+          )}
+
           {session.walletAvailableMinor !== null && (
-            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }} maw={520}>
+            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
               <Stack gap="xs">
                 <Group justify="space-between" gap="sm">
                   <Text size="sm" fw={500}>{t.walletBalanceLabel}</Text>
                   <Badge variant="default" size="sm">{session.currency}</Badge>
                 </Group>
-                <Text fz={{ base: 28, sm: 32 }} fw={650} lh={1.2} className="tabular-nums">
+                <Text fz="h2" fw={700} lh={1.2}>
                   {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
                 </Text>
                 <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
@@ -239,7 +297,7 @@ export function AccountClient({
                     {phoneVerified && phoneMask && (
                       <Group gap="xs">
                         <Text size="sm" c="dimmed">{pCopy.currentPhone}:</Text>
-                        <Text size="sm" fw={600} className="tabular-nums">{phoneMask}</Text>
+                        <Text size="sm" fw={600}>{phoneMask}</Text>
                       </Group>
                     )}
                     {!session.mailboxVerified ? (
@@ -284,15 +342,26 @@ export function AccountClient({
                 </Stack>
                 <Group gap="xs">
                   {session.sessions.length > 1 && (
-                    <Button
-                      size="xs"
-                      variant="light"
-                      color="orange"
-                      disabled={busy}
-                      onClick={() => void handleRevokeOthers()}
-                    >
-                      {t.revokeOthers}
-                    </Button>
+                    confirmRevokeOthers ? (
+                      <>
+                        <Button size="xs" variant="default" disabled={busy} onClick={() => setConfirmRevokeOthers(false)}>
+                          {t.cancel}
+                        </Button>
+                        <Button size="xs" color="red" loading={busy} onClick={() => void handleRevokeOthers()}>
+                          {t.revokeOthersConfirm}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="xs"
+                        variant="light"
+                        color="red"
+                        disabled={busy}
+                        onClick={() => setConfirmRevokeOthers(true)}
+                      >
+                        {t.revokeOthers}
+                      </Button>
+                    )
                   )}
                   <Tooltip label={t.refresh}>
                     <ActionIcon
@@ -309,20 +378,26 @@ export function AccountClient({
               </Group>
 
               {session.sessions.length === 0 ? (
-                <EmptyState icon={<Laptop aria-hidden />} title={t.sessionsEmpty} />
+                <EmptyState icon={<Laptop aria-hidden />} title={t.sessionsEmpty} description={t.sessionsEmptyHint}>
+                  <EmptyState.Actions>
+                    <Button size="xs" variant="default" disabled={busy} onClick={() => void handleRefresh()}>
+                      {t.refresh}
+                    </Button>
+                  </EmptyState.Actions>
+                </EmptyState>
               ) : (
                 <Stack gap="xs">
                   {session.sessions.map(item => (
-                    <Paper key={item.id} withBorder radius="sm" p="sm">
+                    <Paper key={item.id} withBorder radius="md" p="sm">
                       <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
                         <Group align="flex-start" gap="sm" wrap="nowrap" miw={0} flex={1}>
-                          <ThemeIcon variant="light" color={item.current ? 'teal' : 'gray'} radius="md" size="lg" aria-hidden>
+                          <ThemeIcon variant="light" color={item.current ? 'teal' : 'gray'} radius="sm" size="lg" aria-hidden>
                             <Laptop size={18} aria-hidden />
                           </ThemeIcon>
                           <Stack gap={3} miw={0}>
                             <Group gap={6} wrap="wrap">
                               <Text size="sm" fw={600}>
-                                {item.current ? t.currentDevice : t.otherDevice}
+                                {t.otherDevice}
                               </Text>
                               {item.current && (
                                 <Badge size="xs" color="teal" variant="light">
@@ -341,7 +416,7 @@ export function AccountClient({
                               <Button size="xs" variant="default" disabled={busy} onClick={() => setConfirmRevokeId('')}>
                                 {t.cancel}
                               </Button>
-                              <Button size="xs" color="red" disabled={busy} onClick={() => void handleRevokeOne(item.id)}>
+                              <Button size="xs" color="red" loading={busy} onClick={() => void handleRevokeOne(item.id)}>
                                 {t.revokeConfirm}
                               </Button>
                             </>
@@ -364,17 +439,22 @@ export function AccountClient({
                 </Stack>
               )}
 
-              <Group justify="flex-end">
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  color="red"
-                  disabled={busy}
-                  onClick={() => setRevokeAllOpen(true)}
-                >
-                  {t.revokeAll}
-                </Button>
-              </Group>
+              {session.sessions.length > 0 && (
+                <Group justify="flex-end">
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    color="red"
+                    disabled={busy}
+                    onClick={() => {
+                      setRevokeAllError(null)
+                      setRevokeAllOpen(true)
+                    }}
+                  >
+                    {t.revokeAll}
+                  </Button>
+                </Group>
+              )}
             </Stack>
           </Paper>
 
@@ -383,6 +463,7 @@ export function AccountClient({
               title={t.recentOrdersTitle}
               hint={t.recentOrdersHint}
               forgetLabel={t.forgetRecentOrders}
+              cancelLabel={t.cancel}
               copyLabel={ordT.copyOrderId}
               copiedLabel={ordT.orderIdCopied}
               entries={recentOrders}
@@ -418,6 +499,7 @@ export function AccountClient({
               verifyOldContinue: pCopy.verifyOldContinue,
               verifyAndRebind: pCopy.verifyAndRebind,
               codeSentHint: pCopy.codeSentHint,
+              close: norenMessages[locale].nav.close,
               botCheck: botLabels,
             }}
             formatError={code => localizedNorenError(locale, code, pCopy.failedFallback)}
@@ -445,12 +527,16 @@ export function AccountClient({
           <Modal
             opened={verifyEmailOpen}
             onClose={() => setVerifyEmailOpen(false)}
-            title={pCopy.verifyEmailFirstButton}
+            title={pCopy.verifyEmailTitle}
             centered
+            closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
           >
             <OtpSigninCard
               locale={locale}
               store={store}
+              embedded
+              title=""
+              subtitle={pCopy.verifyEmailSubtitle}
               onVerified={() => {
                 setVerifyEmailOpen(false)
                 setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')
@@ -463,12 +549,18 @@ export function AccountClient({
             onClose={() => { if (!busy) setRevokeAllOpen(false) }}
             title={t.revokeAllTitle}
             centered
+            closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close, disabled: busy }}
           >
             <Stack gap="md">
               <Text size="sm" c="dimmed">{t.revokeAllHint}</Text>
+              {revokeAllError && (
+                <Alert color="red" variant="light" role="alert">
+                  {revokeAllError}
+                </Alert>
+              )}
               <Group justify="flex-end" gap="xs">
                 <Button variant="default" disabled={busy} onClick={() => setRevokeAllOpen(false)}>
-                  {norenMessages[locale].nav.close}
+                  {t.cancel}
                 </Button>
                 <Button color="red" loading={busy} onClick={() => void handleRevokeAll()}>
                   {t.revokeAllConfirm}
@@ -486,6 +578,7 @@ function RecentOrdersCard({
   title,
   hint,
   forgetLabel,
+  cancelLabel,
   copyLabel,
   copiedLabel,
   entries,
@@ -495,12 +588,15 @@ function RecentOrdersCard({
   title: string
   hint: string
   forgetLabel: string
+  cancelLabel: string
   copyLabel: string
   copiedLabel: string
   entries: RecentOrderEntry[]
   locale: ResellerLocale
   onForget: () => void
 }) {
+  const [confirmForget, setConfirmForget] = useState(false)
+
   return (
     <Paper withBorder radius="md" p="lg">
       <Stack gap="sm">
@@ -509,15 +605,33 @@ function RecentOrdersCard({
             <Title order={2} size="h4">{title}</Title>
             <Text size="xs" c="dimmed">{hint}</Text>
           </Stack>
-          <Button
-            size="xs"
-            variant="subtle"
-            color="gray"
-            leftSection={<Trash2 size={14} aria-hidden />}
-            onClick={onForget}
-          >
-            {forgetLabel}
-          </Button>
+          {confirmForget ? (
+            <Group gap="xs">
+              <Button size="xs" variant="default" onClick={() => setConfirmForget(false)}>
+                {cancelLabel}
+              </Button>
+              <Button
+                size="xs"
+                color="red"
+                onClick={() => {
+                  setConfirmForget(false)
+                  onForget()
+                }}
+              >
+                {forgetLabel}
+              </Button>
+            </Group>
+          ) : (
+            <Button
+              size="xs"
+              variant="subtle"
+              color="red"
+              leftSection={<Trash2 size={14} aria-hidden />}
+              onClick={() => setConfirmForget(true)}
+            >
+              {forgetLabel}
+            </Button>
+          )}
         </Group>
 
         <DataList withDivider>
@@ -527,10 +641,12 @@ function RecentOrdersCard({
                 <Anchor component={Link} href={`/orders/${encodeURIComponent(entry.id)}`} size="sm" fw={600}>
                   {entry.title}
                 </Anchor>
-                <Text size="xs" c="dimmed" className="tabular-nums">
-                  {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                    new Date(entry.createdAt),
-                  )}
+                <Text size="xs" c="dimmed">
+                  <time dateTime={entry.createdAt} suppressHydrationWarning>
+                    {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                      new Date(entry.createdAt),
+                    )}
+                  </time>
                 </Text>
               </DataList.ItemLabel>
               <DataList.ItemValue>

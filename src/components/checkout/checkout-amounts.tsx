@@ -55,19 +55,18 @@ export function OfferPriceText({
           fw={fw}
           truncate={truncate}
           title={truncate ? primaryText : undefined}
-          className="tabular-nums"
           {...rest}
         >
           {primaryText}
         </Text>
         {formattedCompare && (
-          <Text component="del" size="xs" c="dimmed" className="tabular-nums">
+          <Text component="del" size="xs" c="dimmed">
             {formattedCompare.primary}
           </Text>
         )}
         {showSavingsBadge && savingsPct >= 1 && (
-          <Badge size="xs" variant="light" color="orange">
-            -{savingsPct}%
+          <Badge size="xs" variant="light" color="teal">
+            −{savingsPct}%
           </Badge>
         )}
       </Group>
@@ -77,7 +76,6 @@ export function OfferPriceText({
           c="dimmed"
           truncate={truncate}
           title={truncate ? baseText : undefined}
-          className="tabular-nums"
         >
           {baseText}
         </Text>

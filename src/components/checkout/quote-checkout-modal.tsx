@@ -158,7 +158,7 @@ export function QuoteCheckoutModal({
     setDeclineCode(null)
 
     if (!validateQuoteFieldAnswers(fields, inputs)) {
-      setError(localizedNorenError(locale, 'invalid_quote_inputs', prodT.checkoutError))
+      setError(localizedNorenError(locale, 'invalid_quote_inputs', prodT.quoteError))
       return
     }
 
@@ -180,7 +180,7 @@ export function QuoteCheckoutModal({
       const createPayload = await createRes.json().catch(() => ({})) as { id?: string; code?: string }
       if (pollGenRef.current !== gen) return
       if (!createRes.ok || !createPayload.id) {
-        setError(localizedNorenError(locale, createPayload.code, prodT.checkoutError))
+        setError(localizedNorenError(locale, createPayload.code, prodT.quoteError))
         setPhase('form')
         return
       }
@@ -197,7 +197,7 @@ export function QuoteCheckoutModal({
           if (pollGenRef.current !== gen) return
           const statusJson = await statusRes.json().catch(() => null) as (ResellerPriceRequestStatusResponse & { code?: string }) | null
           if (!statusRes.ok || !statusJson) {
-            setError(localizedNorenError(locale, statusJson?.code, prodT.checkoutError))
+            setError(localizedNorenError(locale, statusJson?.code, prodT.quoteError))
             setPhase('form')
             return
           }
@@ -219,7 +219,7 @@ export function QuoteCheckoutModal({
           pollTimerRef.current = setTimeout(poll, 1500)
         } catch {
           if (pollGenRef.current !== gen) return
-          setError(localizedNorenError(locale, 'upstream_unreachable', prodT.checkoutError))
+          setError(localizedNorenError(locale, 'upstream_unreachable', prodT.quoteError))
           setPhase('form')
         }
       }
@@ -227,7 +227,7 @@ export function QuoteCheckoutModal({
       pollTimerRef.current = setTimeout(poll, 600)
     } catch {
       if (pollGenRef.current !== gen) return
-      setError(localizedNorenError(locale, 'upstream_unreachable', prodT.checkoutError))
+      setError(localizedNorenError(locale, 'upstream_unreachable', prodT.quoteError))
       setPhase('form')
     }
   }
@@ -239,7 +239,7 @@ export function QuoteCheckoutModal({
     const result = await addConfigured(quote.priceRequestId, replacePriceRequestId)
     setAddingCart(false)
     if (!result.ok) {
-      setError(localizedNorenError(locale, result.code, prodT.checkoutError))
+      setError(localizedNorenError(locale, result.code, cartT.addConfiguredError))
       return
     }
     onAddedToCart?.()
@@ -286,7 +286,7 @@ export function QuoteCheckoutModal({
     const msLeft = Math.max(0, Date.parse(quote.expiresAt) - nowMs)
     const secs = Math.floor(msLeft / 1000)
     const timeStr = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(quote.expiresAt))
-    return prodT.quoteValidUntil(`${timeStr} (${prodT.quoteCountdown(Math.floor(secs / 60), secs % 60)})`)
+    return prodT.quoteValidWithCountdown(timeStr, Math.floor(secs / 60), secs % 60)
   }, [quote, nowMs, locale, prodT])
 
   const effectiveTotalMinor = quote
@@ -322,6 +322,7 @@ export function QuoteCheckoutModal({
                 stepRange: prodT.stepRange,
                 invalidStep: prodT.invalidStep,
                 toggleSecret: prodT.toggleSecret,
+                selectPlaceholder: prodT.selectPlaceholder,
               }}
             />
 
@@ -339,7 +340,7 @@ export function QuoteCheckoutModal({
 
             <Group justify="flex-end" gap="xs">
               <Button variant="default" onClick={onClose}>
-                {navT.close}
+                {norenMessages[locale].account.cancel}
               </Button>
               <Button type="submit" rightSection={<ArrowRight size={16} aria-hidden />}>
                 {prodT.getQuote}
@@ -367,7 +368,7 @@ export function QuoteCheckoutModal({
               : prodT.quoteExpired}
           </Alert>
           <Group justify="flex-end" gap="xs">
-            <Button variant="default" onClick={onClose}>{navT.close}</Button>
+            <Button variant="default" onClick={onClose}>{norenMessages[locale].account.cancel}</Button>
             <Button leftSection={<RefreshCw size={15} aria-hidden />} onClick={resetToForm}>
               {prodT.reQuote}
             </Button>
@@ -398,14 +399,14 @@ export function QuoteCheckoutModal({
             spellCheck={false}
             value={promoCodeInput}
             disabled={isBusy}
-            error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, prodT.checkoutError) : undefined}
+            error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
             description={promoPreviewState.loading ? cartT.checkingPromo : undefined}
             classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
             rightSection={
               promoHasError ? (
                 <CircleAlert size={16} aria-hidden="true" />
               ) : promoVerified ? (
-                <Check size={18} color="var(--mantine-color-green-text)" aria-label={cartT.validPromo} role="img" />
+                <Check size={18} color="var(--mantine-color-teal-text)" aria-label={cartT.validPromo} role="img" />
               ) : undefined
             }
             onChange={e => {

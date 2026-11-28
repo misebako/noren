@@ -73,6 +73,7 @@ export function OrdersClient({
   const [signingOut, setSigningOut] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
+  const [confirmForget, setConfirmForget] = useState(false)
   const { signOut } = useBuyer()
 
   useEffect(() => {
@@ -148,8 +149,13 @@ export function OrdersClient({
 
   async function handleSignOut() {
     setSigningOut(true)
+    setLoadError(null)
     try {
-      await signOut({ scope: 'current' })
+      const res = await signOut({ scope: 'current' })
+      if (!res.ok) {
+        setLoadError(localizedNorenError(locale, res.code, t.actionError))
+        return
+      }
       setOrdersData(null)
     } finally {
       setSigningOut(false)
@@ -198,13 +204,13 @@ export function OrdersClient({
       ) : ordersData ? (
         <Stack gap="md">
           {ordersData.walletAvailableMinor !== null && (
-            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }} maw={520}>
+            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
               <Stack gap="xs">
                 <Group justify="space-between" gap="sm">
                   <Text size="sm" fw={500}>{t.walletBalanceLabel}</Text>
                   <Badge variant="default" size="sm">{ordersData.currency}</Badge>
                 </Group>
-                <Text fz={{ base: 24, sm: 28 }} fw={650} lh={1.2} className="tabular-nums">
+                <Text fz="h2" fw={700} lh={1.2}>
                   {formatPrice(BigInt(ordersData.walletAvailableMinor), ordersData.currency, locale)}
                 </Text>
               </Stack>
@@ -215,9 +221,23 @@ export function OrdersClient({
             <Group align="end" gap="xs" wrap="wrap">
               <TextInput
                 label={t.orderNumber}
+                description={t.searchOrderHint}
                 placeholder={t.searchOrderPlaceholder}
                 leftSection={<Search size={15} aria-hidden />}
-                rightSection={searchInput ? <CloseButton onClick={handleResetSearch} aria-label={t.clearSearch} /> : null}
+                rightSection={
+                  searchInput ? (
+                    <CloseButton
+                      onClick={() => {
+                        if (activeSearchOrderId) {
+                          void handleResetSearch()
+                        } else {
+                          setSearchInput('')
+                        }
+                      }}
+                      aria-label={t.clearSearch}
+                    />
+                  ) : null
+                }
                 value={searchInput}
                 onChange={e => setSearchInput(e.currentTarget.value)}
                 flex="1 1 260px"
@@ -226,7 +246,7 @@ export function OrdersClient({
               <Button type="submit" variant="default" loading={searching}>
                 {t.searchOrderAction}
               </Button>
-              {activeSearchOrderId && (
+              {activeSearchOrderId && !searchInput && (
                 <Button type="button" variant="subtle" onClick={handleResetSearch} disabled={searching}>
                   {t.clearSearch}
                 </Button>
@@ -244,7 +264,7 @@ export function OrdersClient({
             <Alert color="red" variant="light" role="alert">
               <Group justify="space-between" align="center" gap="sm" wrap="wrap">
                 <Text size="sm">{loadError}</Text>
-                <Button size="xs" variant="light" color="red" onClick={() => void fetchOrders(activeSearchOrderId)}>
+                <Button size="xs" variant="default" onClick={() => void fetchOrders(activeSearchOrderId)}>
                   {t.retryLoad}
                 </Button>
               </Group>
@@ -253,7 +273,7 @@ export function OrdersClient({
 
           {ordersData.orders.length === 0 && !activeSearchOrderId ? (
             <Paper withBorder radius="md" p="xl">
-              <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.emptyOrders}>
+              <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.emptyOrders} description={t.emptyOrdersHint}>
                 <EmptyState.Actions>
                   <Button component={Link} href="/products" variant="default" size="xs">
                     {t.browse}
@@ -284,7 +304,10 @@ export function OrdersClient({
 
               {filteredOrders.length === 0 ? (
                 <Paper withBorder radius="md" p="xl">
-                  <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.noOrdersMatch}>
+                  <EmptyState
+                    icon={<BookOpen aria-hidden="true" />}
+                    title={activeSearchOrderId ? t.noOrdersMatchFor(activeSearchOrderId) : t.noOrdersMatch}
+                  >
                     <EmptyState.Actions>
                       <Button
                         variant="default"
@@ -301,62 +324,52 @@ export function OrdersClient({
                 </Paper>
               ) : (
                 <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                  <Table.ScrollContainer minWidth={520}>
-                    <Table horizontalSpacing="md" verticalSpacing="sm">
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>{t.productLabel}</Table.Th>
-                          <Table.Th visibleFrom="sm">{t.amountColumn}</Table.Th>
-                          <Table.Th visibleFrom="sm">{t.statusColumn}</Table.Th>
-                          <Table.Th ta="end">{t.actionsColumn}</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {filteredOrders.map(order => (
-                          <Table.Tr key={order.id}>
-                            <Table.Td>
-                              <Stack gap={2}>
-                                <Group gap={6} wrap="wrap">
-                                  <Anchor component={Link} href={`/orders/${order.id}`} fw={600} size="sm">
-                                    {order.title}
-                                  </Anchor>
-                                  {isAwaitingInput(order) && (
-                                    <Badge variant="light" color="orange" size="sm">
-                                      {t.needsInputBadge}
-                                    </Badge>
-                                  )}
-                                </Group>
-                                <Text size="xs" c="dimmed" className="tabular-nums">
+                  <Table horizontalSpacing="md" verticalSpacing="sm">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>{t.productLabel}</Table.Th>
+                        <Table.Th visibleFrom="sm">{t.amountColumn}</Table.Th>
+                        <Table.Th visibleFrom="sm">{t.statusColumn}</Table.Th>
+                        <Table.Th ta="end">{t.actionsColumn}</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {filteredOrders.map(order => (
+                        <Table.Tr key={order.id}>
+                          <Table.Td>
+                            <Stack gap={2}>
+                              <Group gap={6} wrap="wrap">
+                                <Anchor component={Link} href={`/orders/${order.id}`} fw={600} size="sm">
+                                  {order.title}
+                                </Anchor>
+                                {isAwaitingInput(order) && (
+                                  <Badge variant="light" color="orange" size="sm">
+                                    {t.needsInputBadge}
+                                  </Badge>
+                                )}
+                              </Group>
+                              <Text size="xs" c="dimmed">
+                                <time dateTime={order.createdAt} suppressHydrationWarning>
                                   {new Intl.DateTimeFormat(locale, {
                                     dateStyle: 'medium',
                                     timeStyle: 'short',
                                   }).format(new Date(order.createdAt))}
-                                  {' / '}
-                                  {`${t.quantityLabel}: ${order.quantity}`}
-                                  {order.cartLabel ? ` · ${order.cartLabel}` : ''}
-                                  {order.accountMask ? ` · ${order.accountMask}` : ''}
-                                </Text>
-                                <Group gap={6} wrap="wrap" hiddenFrom="sm">
-                                  <OfferPriceText
-                                    minor={order.totalMinor}
-                                    currency={order.currency}
-                                    size="sm"
-                                    fw={400}
-                                    showBaseWhenConverted={false}
-                                  />
-                                  <Text size="xs" c="dimmed">/</Text>
-                                  <Text size="sm" c="dimmed">{t.statusLabel[order.status]}</Text>
-                                </Group>
-                              </Stack>
-                            </Table.Td>
-                            <Table.Td visibleFrom="sm">
-                              <OfferPriceText minor={order.totalMinor} currency={order.currency} size="sm" fw={400} />
-                            </Table.Td>
-                            <Table.Td visibleFrom="sm">
-                              <Group gap={6} wrap="wrap">
-                                <Badge variant="light" color={orderStateColor(order.status)}>
-                                  {t.statusLabel[order.status]}
-                                </Badge>
+                                </time>
+                                {' · '}
+                                {t.quantityText(order.quantity)}
+                                {order.cartLabel ? ` · ${order.cartLabel}` : ''}
+                                {order.accountMask ? ` · ${order.accountMask}` : ''}
+                              </Text>
+                              <Group gap={6} wrap="wrap" hiddenFrom="sm">
+                                <OfferPriceText
+                                  minor={order.totalMinor}
+                                  currency={order.currency}
+                                  size="sm"
+                                  fw={400}
+                                  showBaseWhenConverted={false}
+                                />
+                                <Text size="xs" c="dimmed">/</Text>
+                                <Text size="sm" c="dimmed">{t.statusLabel[order.status]}</Text>
                                 {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
                                   <Badge variant="light" color="gray" size="xs">
                                     {t.cancelRequestedBadge}
@@ -368,22 +381,42 @@ export function OrdersClient({
                                   </Badge>
                                 )}
                               </Group>
-                            </Table.Td>
-                            <Table.Td ta="end">
-                              <Button
-                                component={Link}
-                                href={`/orders/${order.id}`}
-                                variant={isAwaitingInput(order) ? 'light' : 'default'}
-                                color={isAwaitingInput(order) ? 'orange' : undefined}
-                              >
-                                {t.viewOrder}
-                              </Button>
-                            </Table.Td>
-                          </Table.Tr>
-                        ))}
-                      </Table.Tbody>
-                    </Table>
-                  </Table.ScrollContainer>
+                            </Stack>
+                          </Table.Td>
+                          <Table.Td visibleFrom="sm">
+                            <OfferPriceText minor={order.totalMinor} currency={order.currency} size="sm" fw={400} />
+                          </Table.Td>
+                          <Table.Td visibleFrom="sm">
+                            <Group gap={6} wrap="wrap">
+                              <Badge variant="light" color={orderStateColor(order.status)}>
+                                {t.statusLabel[order.status]}
+                              </Badge>
+                              {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
+                                <Badge variant="light" color="gray" size="xs">
+                                  {t.cancelRequestedBadge}
+                                </Badge>
+                              )}
+                              {order.refundState === 'REQUESTED' && (
+                                <Badge variant="light" color="orange" size="xs">
+                                  {t.refundRequested}
+                                </Badge>
+                              )}
+                            </Group>
+                          </Table.Td>
+                          <Table.Td ta="end">
+                            <Button
+                              component={Link}
+                              href={`/orders/${order.id}`}
+                              variant={isAwaitingInput(order) ? 'light' : 'default'}
+                              color={isAwaitingInput(order) ? 'orange' : undefined}
+                            >
+                              {t.viewOrder}
+                            </Button>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
                 </Paper>
               )}
             </Stack>
@@ -405,28 +438,46 @@ export function OrdersClient({
                     <Title order={2} size="h4">{t.recentOnDeviceTitle}</Title>
                     <Text size="xs" c="dimmed">{t.recentOnDeviceHint}</Text>
                   </Stack>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    color="gray"
-                    leftSection={<Trash2 size={14} aria-hidden />}
-                    onClick={() => {
-                      forgetRecentOrders()
-                      setRecentOrders([])
-                    }}
-                  >
-                    {t.forgetDeviceOrders}
-                  </Button>
+                  {confirmForget ? (
+                    <Group gap="xs">
+                      <Button size="xs" variant="default" onClick={() => setConfirmForget(false)}>
+                        {norenMessages[locale].account.cancel}
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        onClick={() => {
+                          setConfirmForget(false)
+                          forgetRecentOrders()
+                          setRecentOrders([])
+                        }}
+                      >
+                        {t.forgetDeviceOrders}
+                      </Button>
+                    </Group>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="subtle"
+                      color="red"
+                      leftSection={<Trash2 size={14} aria-hidden />}
+                      onClick={() => setConfirmForget(true)}
+                    >
+                      {t.forgetDeviceOrders}
+                    </Button>
+                  )}
                 </Group>
                 <DataList withDivider>
                   {recentOrders.slice(0, 8).map(entry => (
                     <DataList.Item key={entry.id}>
                       <DataList.ItemLabel>
-                        <Text size="sm" fw={600} truncate>{entry.title}</Text>
-                        <Text size="xs" c="dimmed" className="tabular-nums">
-                          {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                            new Date(entry.createdAt),
-                          )}
+                        <Text size="sm" fw={600}>{entry.title}</Text>
+                        <Text size="xs" c="dimmed">
+                          <time dateTime={entry.createdAt} suppressHydrationWarning>
+                            {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                              new Date(entry.createdAt),
+                            )}
+                          </time>
                         </Text>
                       </DataList.ItemLabel>
                       <DataList.ItemValue>

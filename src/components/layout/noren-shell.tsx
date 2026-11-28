@@ -50,7 +50,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const nav = norenMessages[locale].nav
   const footer = norenMessages[locale].footer
   const ordT = norenMessages[locale].orders
-  const storeName = store?.name ?? 'Store'
+  const storeName = store?.name ?? nav.defaultStoreName
 
   const accountAvatar = session ? (
     <Avatar size={28} radius="xl" color="blue" aria-hidden="true">
@@ -101,7 +101,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
                     {session.email}
                   </Text>
                   {session.walletAvailableMinor !== null && (
-                    <Text size="xs" c="dimmed" fw={400} className="tabular-nums">
+                    <Text size="xs" c="dimmed" fw={400}>
                       {ordT.walletBalanceLabel}:{' '}
                       {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
                     </Text>
@@ -202,6 +202,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
                 maw="100%"
                 display="block"
                 truncate
+                title={storeName}
               >
                 {storeName}
               </Anchor>
@@ -336,7 +337,12 @@ export function UnavailableView({
     <Paper withBorder radius="md" p="xl" maw={560} mx="auto" mt="xl">
       <EmptyState
         icon={(
-          <ThemeIcon size={48} radius="xl" variant="light" color={reason === 'suspended' ? 'orange' : 'red'}>
+          <ThemeIcon
+            size={48}
+            radius="xl"
+            variant="light"
+            color={reason === 'unconfigured' ? 'gray' : reason === 'suspended' ? 'orange' : 'red'}
+          >
             <AlertTriangle size={24} aria-hidden />
           </ThemeIcon>
         )}
@@ -346,7 +352,7 @@ export function UnavailableView({
         <EmptyState.Actions>
           {reason === 'suspended' ? (
             <Button component={Link} href="/orders" variant="light">
-              {norenMessages[locale].storefront.ordersNav}
+              {norenMessages[locale].account.openOrders}
             </Button>
           ) : (
             <Button

@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { chromium, type Page } from 'playwright'
+import { database } from '../../../misebako/src/core/db'
+import { readEnvelope } from '../../../misebako/tests/fixtures/fixtures'
+
+const MAIN = process.env.NOREN_E2E_MAIN_URL!
+const NOREN = process.env.NOREN_E2E_URL!
+const NOREN_DEV = process.env.NOREN_E2E_DEV_URL ?? ''
+const creds = JSON.parse(readFileSync(process.env.NOREN_E2E_CREDS!, 'utf8'))
+
+async function assertNoUiDefects(page: Page, label: string, checkWhiteLabel = true) {
+  const diag = await page.evaluate(() => {
+    const overflowPx = document.documentElement.scrollWidth - window.innerWidth
+    const invisibleTexts: string[] = []
+    for (const el of document.querySelectorAll('h1, h2, h3, span, p, a, button')) {
+      const txt = (el.textContent ?? '').trim()
+      if (!txt) continue
+      const cs = getComputedStyle(el)
+      if (cs.color === 'rgba(0, 0, 0, 0)' && cs.backgroundImage === 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') {
+        const r = el.getBoundingClientRect()
+        if (r.width > 0 && r.height > 0) invisibleTexts.push(`${el.tagName}: "${txt.slice(0, 40)}"`)
+      }
+    }
+    const brokenImages = Array.from(document.querySelectorAll('img'))
+      .filter(i => i.complete && i.naturalWidth === 0)
+      .map(i => i.getAttribute('src'))
+    const text = document.body.innerText ?? ''
+    const title = document.title ?? ''
+    const appName = document.querySelector('meta[name="application-name"]')?.getAttribute('content') ?? ''
+    return { overflowPx, invisibleTexts, brokenImages, text, title, appName }
+  })
+  assert.ok(diag.overflowPx <= 1, `${label}: horizontal overflow ${diag.overflowPx}px`)
+  assert.deepEqual(diag.invisibleTexts, [], `${label}: invisible text found`)
+  assert.deepEqual(diag.brokenImages, [], `${label}: broken images found`)
+  if (checkWhiteLabel) {
+    for (const leaked of ['MainStore SecretBrand', '主站保密品牌', 'Misebako', '米箱']) {
+      assert.ok(!diag.text.includes(leaked), `${label}: leaked main-store brand "${leaked}" in body`)
+      assert.ok(!diag.title.includes(leaked), `${label}: leaked main-store brand "${leaked}" in <title> ("${diag.title}")`)
+      assert.ok(!diag.appName.includes(leaked), `${label}: leaked main-store brand "${leaked}" in application-name ("${diag.appName}")`)
+    }
+  }
+}
+
+async function main() {
+  const db = database()
+  const browser = await chromium.launch({ headless: true })
+  const pageErrors: string[] = []
+  const consoleErrors: string[] = []
+
+  try {
+    // 1. Optional Vite dev smoke-test if NOREN_E2E_DEV_URL is set (otherwise verified in test-e2e.sh before prod build)
+    if (NOREN_DEV) {
+      const devRes = await fetch(`${NOREN_DEV}/`)
+      assert.equal(devRes.status, 200, `Noren vite dev GET / must return 200 (got ${devRes.status})`)
+      const devHtml = await devRes.text()
+      assert.ok(devHtml.includes('Noren Digital'), 'Noren vite dev must render store name Noren Digital')
+      console.log('[PASS] Noren Vite dev returns HTTP 200 without MantineProvider crash')
+    }
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const page = await ctx.newPage()
+    let allowExpected409 = false
+    page.on('pageerror', err => pageErrors.push(err.message))
+    page.on('console', msg => {
+      if (msg.type() === 'error') {
+        const t = msg.text()
+        if (t.includes('status of 404')) return
+        if (allowExpected409 && t.includes('status of 409')) return
+        consoleErrors.push(t)
+      }
+    })
+
+    // 2. Audit all Noren routes at 1280px & 320px + Light & Dark mode Hero visibility
+    for (const route of ['/', '/products', '/products/studio-pass', '/products/manual-svc', '/cart', '/orders', '/account', '/help', '/help/getting-started', '/about', '/privacy']) {
+      await page.setViewportSize({ width: 1280, height: 800 })
+      const res = await page.goto(`${NOREN}${route}`, { waitUntil: 'load' })
+      assert.equal(res?.status(), 200, `Noren ${route} must return 200`)
+      await page.waitForTimeout(250)
+      await assertNoUiDefects(page, `Noren ${route} (1280px)`)
+
+      await page.setViewportSize({ width: 320, height: 720 })
+      await page.waitForTimeout(150)
+      await assertNoUiDefects(page, `Noren ${route} (320px)`)
+    }
+    console.log('[PASS] All 11 Noren routes (incl. /help/getting-started) pass 200, white-label, zero invisible text, and 320px/1280px overflow checks')
+
+    // 2b. Verify /help article content and /products search + category filtering
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`${NOREN}/help/getting-started`, { waitUntil: 'load' })
+    assert.ok((await page.locator('main').innerText()).includes('How Digital Delivery Works'), 'Noren /help/getting-started must render published help article')
+    await page.goto(`${NOREN}/products?q=Studio&category=passes`, { waitUntil: 'load' })
+    const filteredText = await page.locator('main').innerText()
+    assert.ok(filteredText.includes('Studio Pass'), 'Filtered /products?q=Studio must show Studio Pass')
+    assert.ok(!filteredText.includes('Concierge Setup'), 'Filtered /products?q=Studio must filter out Concierge Setup')
+    console.log('[PASS] Noren /help/[slug] article & /products search/category filtering verified')
+
+    // 3. Verify Hero highlight gradient is visible in BOTH light and dark mode
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`${NOREN}/`, { waitUntil: 'load' })
+    const heroLightBg = await page.locator('.misebako-hero-highlight').evaluate(el => getComputedStyle(el).backgroundImage)
+    assert.notEqual(heroLightBg, 'none', 'Noren hero highlight background-image must not be none in light mode')
+    await page.getByRole('button', { name: 'Appearance' }).click()
+    await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+    await page.waitForTimeout(200)
+    const heroDarkBg = await page.locator('.misebako-hero-highlight').evaluate(el => getComputedStyle(el).backgroundImage)
+    assert.notEqual(heroDarkBg, 'none', 'Noren hero highlight background-image must not be none in dark mode')
+    await page.getByRole('button', { name: 'Appearance' }).click()
+    await page.getByRole('menuitemradio', { name: 'Light' }).click()
+    console.log('[PASS] Noren hero highlight gradient visibly rendered in both light and dark mode')
+
+    // 4. Verify MANUAL SKU shows retail markup price $60.00 and Studio Pass shows $36.00
+    await page.goto(`${NOREN}/products/manual-svc`, { waitUntil: 'load' })
+    assert.ok((await page.locator('main').innerText()).includes('$60.00'), 'Manual SKU should show $60.00 on Noren')
+    await page.goto(`${NOREN}/products/studio-pass`, { waitUntil: 'load' })
+    assert.ok((await page.locator('main').innerText()).includes('$36.00'), 'Studio Pass should show $36.00 markup on Noren')
+    console.log('[PASS] Retail markup prices ($36.00 & $60.00 MANUAL) verified')
+
+    // 5a. Email OTP sign-in on Noren /account works for non-strong-credential emails + verify zh-CN session copy
+    await ctx.addCookies([{ name: 'noren_locale', value: 'zh-CN', url: NOREN }])
+    await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
+    const otpGuestEmail = 'guest-otp@noren-e2e.test'
+    await page.locator('input[type="email"]').first().fill(otpGuestEmail)
+    await page.locator('form button[type="submit"]').first().click()
+
+    const otpBoxes = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]')
+    await otpBoxes.first().waitFor({ state: 'visible', timeout: 15000 })
+
+    let otpSlot: { grantDigest: string | null } | null = null
+    for (let i = 0; i < 30; i++) {
+      otpSlot = await db.resellerBuyerSession.findFirst({
+        where: { resellerId: creds.resellerStore.id, email: otpGuestEmail, tokenDigest: { startsWith: 'otp:' } },
+        orderBy: { createdAt: 'desc' },
+      })
+      if (otpSlot?.grantDigest?.startsWith('pending:')) break
+      await page.waitForTimeout(300)
+    }
+    assert.ok(otpSlot?.grantDigest?.startsWith('pending:'), 'Expected pending OTP slot in ResellerBuyerSession')
+    const mailRow = await db.mailMessage.findUniqueOrThrow({ where: { id: otpSlot.grantDigest.slice('pending:'.length) } })
+    const otpMail = readEnvelope(mailRow)
+    for (const leaked of ['MainStore SecretBrand', '主站保密品牌', 'Misebako', '米箱', '主站', '履约支持', 'powered by']) {
+      assert.ok(!otpMail.text.includes(leaked) && !otpMail.subject.includes(leaked), `OTP email leaked "${leaked}"`)
+    }
+    const otpCode = otpMail.text.match(/\b(\d{6})\b/)?.[1]
+    assert.ok(otpCode, 'Expected 6-digit OTP code in MailMessage')
+
+    for (let i = 0; i < 6; i++) await otpBoxes.nth(i).fill(otpCode![i]!)
+    await page.waitForTimeout(300)
+    const submitOtp = page.locator('form button[type="submit"]').first()
+    if (await submitOtp.isVisible().catch(() => false)) await submitOtp.click()
+    await page.getByText(otpGuestEmail).first().waitFor({ state: 'visible', timeout: 15000 })
+
+    const zhAccountText = await page.locator('main').innerText()
+    assert.ok(zhAccountText.includes(otpGuestEmail), 'Signed-in email must be displayed on /account')
+    assert.ok(zhAccountText.includes('浏览器会话'), 'zh-CN session card must use "浏览器会话"')
+    assert.ok(!zhAccountText.includes('其他设备'), 'zh-CN active current session must NEVER display "其他设备"')
+    console.log('[PASS] Noren Email OTP sign-in & zh-CN session copy verified')
+
+    // 5b. Strong-credential (OPAQUE password) buyer on Noren /account redirects to main-site /r-auth -> password login -> direct grant handoff back to Noren
+    await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: 'current' }) }))
+    await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
+    await page.locator('input[type="email"]').first().fill(creds.buyer.email)
+
+    let handoffUrl = ''
+    let resolveHandoff!: () => void
+    const handoffCaptured = new Promise<void>(resolve => { resolveHandoff = resolve })
+    await page.route('http://noren-e2e.example.test/**', async route => {
+      handoffUrl = route.request().url()
+      resolveHandoff()
+      await route.fulfill({ status: 200, contentType: 'text/html', body: 'ok' })
+    })
+
+    await page.locator('form button[type="submit"]').first().click()
+    await page.waitForURL(u => u.pathname === '/account' && (u.searchParams.get('next') ?? '').startsWith('/r-auth/'), { timeout: 15000 })
+    await assertNoUiDefects(page, 'Reseller auth handoff /account?next=/r-auth/... (1280px)', true)
+    assert.equal(await page.locator('header, footer').count(), 0, 'Reseller auth handoff /account must be chromeless (no main-store header/footer)')
+    assert.ok((await page.locator('main').innerText()).includes('Noren Digital'), 'Reseller auth handoff /account should show reseller store name')
+    assert.equal(await page.locator('input[type="email"]').first().inputValue(), creds.buyer.email, 'Main /account should pre-fill target email')
+    await page.locator('form button[type="submit"]').first().click()
+    await page.locator('input[type="password"]').first().waitFor({ state: 'visible', timeout: 10000 })
+    await page.locator('input[type="password"]').first().fill(creds.buyer.password)
+    await page.locator('form button[type="submit"]').first().click()
+
+    await Promise.race([
+      handoffCaptured,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out waiting for reseller auth handoff redirect')), 20000)),
+    ])
+    await page.unroute('http://noren-e2e.example.test/**')
+
+    const parsedHandoff = new URL(handoffUrl)
+    assert.equal(parsedHandoff.hostname, 'noren-e2e.example.test')
+    assert.equal(parsedHandoff.pathname, '/account')
+    const handoffGrant = parsedHandoff.searchParams.get('grant')
+    assert.ok(handoffGrant, 'Expected single-use grant on reseller handoff redirectUrl')
+
+    await page.goto(`${NOREN}/account?grant=${encodeURIComponent(handoffGrant)}`, { waitUntil: 'load' })
+    await page.getByText(creds.buyer.email).first().waitFor({ state: 'visible', timeout: 15000 })
+    console.log('[PASS] Password-protected buyer completed direct main-site /r-auth handoff into Noren /account')
+
+    // 6. Cart: quantity persistence across reload, below-wholesale promo FLOORBLOCK blocked, valid promo NOREN10 discounts $36 -> $32.40
+    await ctx.addCookies([{ name: 'noren_locale', value: 'en-US', url: NOREN }])
+    await page.goto(`${NOREN}/products/studio-pass`, { waitUntil: 'load' })
+    await page.getByRole('button', { name: /Add to cart/i }).click()
+    await page.waitForTimeout(400)
+    await page.goto(`${NOREN}/cart`, { waitUntil: 'load' })
+    const qtyInput = page.locator('main input[inputmode="numeric"], main input[type="text"][aria-label*="Quantity"]').first()
+    await qtyInput.fill('2')
+    await page.getByText(/72\.00/).first().waitFor({ state: 'visible', timeout: 8000 })
+    await page.reload({ waitUntil: 'load' })
+    await page.getByText(/72\.00/).first().waitFor({ state: 'visible', timeout: 8000 })
+    const qtyReloaded = page.locator('main input[inputmode="numeric"], main input[type="text"][aria-label*="Quantity"]').first()
+    await qtyReloaded.fill('1')
+    await page.getByText(/36\.00/).first().waitFor({ state: 'visible', timeout: 8000 })
+    console.log('[PASS] Noren /cart quantity update (1 -> 2 -> reload -> 1) and live subtotal verified')
+
+    const promoInput = page.getByLabel(/Promo code/i).first()
+    allowExpected409 = true
+    const floorPromoRes = page.waitForResponse(r => r.url().includes('/api/promo') && r.request().method() === 'POST', { timeout: 15000 })
+    await promoInput.fill('FLOORBLOCK')
+    await floorPromoRes
+    await page.waitForTimeout(250)
+    allowExpected409 = false
+    assert.equal(await page.getByRole('button', { name: /Checkout/i }).isDisabled(), true, 'Below-floor promo must disable Checkout')
+
+    const validPromoRes = page.waitForResponse(r => r.url().includes('/api/promo') && r.request().method() === 'POST', { timeout: 15000 })
+    await promoInput.fill('NOREN10')
+    await validPromoRes
+    await page.getByText(/32\.40/).first().waitFor({ state: 'visible', timeout: 10000 })
+    console.log('[PASS] Noren promo floor guard (FLOORBLOCK blocked) & valid promo (NOREN10 -> $32.40) verified')
+
+    // 7. Checkout -> Main Store chromeless /c/[token] -> Wallet Pay (buyer is already signed in on main store from Step 5b!) -> Worker Delivery -> Noren /orders/[id] Reveal code!
+    await page.getByRole('button', { name: /Checkout/i }).click()
+    await page.waitForURL(u => u.pathname.startsWith('/c/'), { timeout: 15000 })
+    await assertNoUiDefects(page, 'Checkout desk /c/[token] (1280px)', true)
+
+    await page.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).click()
+    let deliveredId = ''
+    for (let i = 0; i < 30; i++) {
+      const p = await db.purchase.findFirst({ where: { resellerId: creds.resellerStore.id }, orderBy: { createdAt: 'desc' } })
+      if (p?.status === 'DELIVERED') { deliveredId = p.id; break }
+      await page.waitForTimeout(400)
+    }
+    assert.ok(deliveredId, 'Worker must auto-deliver reseller order')
+    console.log(`[PASS] Chromeless /c/[token] wallet pay & worker fulfillment verified (${deliveredId})`)
+
+    // 8. View delivered order on Noren /orders, click into /orders/[id], reveal redeem code, then sign out cleanly via UI
+    await page.goto(`${NOREN}/orders`, { waitUntil: 'load' })
+    await page.waitForTimeout(600)
+    assert.ok((await page.locator('main').innerText()).includes('Studio Pass'), 'Noren /orders must display delivered order')
+    await page.locator(`a[href*="/orders/${deliveredId}"]`).first().click()
+    await page.waitForURL(u => u.pathname === `/orders/${deliveredId}`, { timeout: 10000 })
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: /Reveal/i }).click()
+    await page.waitForTimeout(800)
+    const revealedText = await page.locator('main').innerText()
+    assert.ok(revealedText.includes('NOREN-CODE-'), `Expected revealed redeem code on Noren /orders/[id], got: ${revealedText.slice(0, 400)}`)
+    console.log('[PASS] Noren /orders -> /orders/[id] navigation & encrypted redeem code reveal verified!')
+
+    await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
+    await page.getByText(creds.buyer.email).first().waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByRole('button', { name: 'Sign out', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Sign out session', exact: true }).click()
+    await page.locator('input[type="email"]').first().waitFor({ state: 'visible', timeout: 10000 })
+    console.log('[PASS] Noren /account UI sign-out verified cleanly')
+
+    // 9. Security checks: CSRF cross-origin POST & unsigned /_noren/revalidate
+    const csrfRes = await fetch(`${NOREN}/api/checkout`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ items: [] }),
+    })
+    assert.equal(csrfRes.status, 403, 'Cross-origin POST /api/checkout must return 403')
+    const revalRes = await fetch(`${NOREN}/_noren/revalidate`, { method: 'POST', body: '{}' })
+    assert.ok(revalRes.status === 401 || revalRes.status === 403, `Unsigned /_noren/revalidate must return 401/403 (got ${revalRes.status})`)
+    console.log('[PASS] Noren CSRF (403) & revalidate auth (401) verified')
+
+    // 10. Zero React hydration errors (#418) or uncaught runtime page errors across entire Noren journey!
+    assert.deepEqual(pageErrors, [], `Unexpected page errors on Noren: ${pageErrors.join('; ')}`)
+    assert.deepEqual(consoleErrors, [], `Unexpected console errors on Noren: ${consoleErrors.join('; ')}`)
+    console.log('[PASS] ZERO page errors & ZERO React #418 hydration errors across full Noren E2E!')
+
+    await ctx.close()
+  } catch (err) {
+    console.error('[diag] pageErrors:', pageErrors, 'consoleErrors:', consoleErrors)
+    throw err
+  } finally {
+    await browser.close()
+    await db.$disconnect()
+  }
+}
+
+main().then(() => process.exit(0)).catch(err => { console.error('NOREN E2E FAILED:', err); process.exit(1) })

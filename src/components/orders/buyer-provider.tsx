@@ -6,17 +6,31 @@ import type { ResellerAuthLogoutResponse, ResellerBuyerProfileResponse } from '@
 
 const AUTH_CHANNEL_NAME = 'noren:auth'
 const AUTH_STORAGE_KEY = 'noren:auth-sync'
+let cachedAuthTabId: string | null = null
+function getAuthTabId(): string {
+  if (!cachedAuthTabId) {
+    cachedAuthTabId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `tab-${Math.random().toString(36).slice(2)}`
+  }
+  return cachedAuthTabId
+}
 
 export interface BuyerSignOutOptions {
   scope?: 'current' | 'others' | 'all' | 'one'
   sessionId?: string
 }
 
+export type BuyerSignOutResult =
+  | { ok: true; data: ResellerAuthLogoutResponse }
+  | { ok: false; code?: string }
+
 export interface BuyerContextValue {
   session: ResellerBuyerProfileResponse | null
   loading: boolean
-  refresh: () => Promise<void>
-  signOut: (opts?: BuyerSignOutOptions) => Promise<ResellerAuthLogoutResponse | null>
+  refresh: () => Promise<boolean>
+  signOut: (opts?: BuyerSignOutOptions) => Promise<BuyerSignOutResult>
   broadcastAuth: (kind: 'signin' | 'signout') => void
 }
 
@@ -27,20 +41,24 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<ResellerBuyerProfileResponse | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/auth/session', { method: 'GET', cache: 'no-store' })
       if (!res.ok) {
-        setSession(null)
-        return
+        if (res.status === 401) {
+          setSession(null)
+          return true
+        }
+        return false
       }
       const payload = (await res.json().catch(() => null)) as {
         authenticated?: boolean
         session?: ResellerBuyerProfileResponse | null
       } | null
       setSession(payload?.authenticated && payload.session ? payload.session : null)
+      return true
     } catch {
-      // Ignore transient network errors on background session check
+      return false
     } finally {
       setLoading(false)
     }
@@ -51,7 +69,7 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
     try {
       if ('BroadcastChannel' in window) {
         const ch = new BroadcastChannel(AUTH_CHANNEL_NAME)
-        ch.postMessage({ type: kind, at: Date.now() })
+        ch.postMessage({ type: kind, sender: getAuthTabId(), at: Date.now() })
         ch.close()
       }
     } catch {
@@ -86,7 +104,9 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
       if ('BroadcastChannel' in window) {
         channel = new BroadcastChannel(AUTH_CHANNEL_NAME)
         channel.onmessage = event => {
-          handleSync((event.data as { type?: string } | null)?.type)
+          const data = event.data as { type?: string; sender?: string } | null
+          if (data?.sender === getAuthTabId()) return
+          handleSync(data?.type)
         }
       }
     } catch {
@@ -114,7 +134,7 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh, router])
 
-  const signOut = useCallback(async (opts?: BuyerSignOutOptions): Promise<ResellerAuthLogoutResponse | null> => {
+  const signOut = useCallback(async (opts?: BuyerSignOutOptions): Promise<BuyerSignOutResult> => {
     try {
       const res = await fetch('/api/auth/logout', {
         method: 'POST',
@@ -124,8 +144,10 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
           ...(opts?.sessionId ? { sessionId: opts.sessionId } : {}),
         }),
       })
-      const payload = (await res.json().catch(() => null)) as ResellerAuthLogoutResponse | null
-      if (!res.ok || !payload) return null
+      const payload = (await res.json().catch(() => null)) as (ResellerAuthLogoutResponse & { code?: string }) | null
+      if (!res.ok || !payload) {
+        return { ok: false, code: payload?.code }
+      }
       if (payload.signedOut) {
         setSession(null)
         broadcastAuth('signout')
@@ -133,9 +155,9 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
       } else {
         await refresh()
       }
-      return payload
+      return { ok: true, data: payload }
     } catch {
-      return null
+      return { ok: false, code: 'upstream_unreachable' }
     }
   }, [broadcastAuth, refresh, router])
 
@@ -153,8 +175,8 @@ export function useBuyer(): BuyerContextValue {
     return {
       session: null,
       loading: false,
-      refresh: async () => undefined,
-      signOut: async () => null,
+      refresh: async () => false,
+      signOut: async () => ({ ok: false }),
       broadcastAuth: () => undefined,
     }
   }

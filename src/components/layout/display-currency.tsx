@@ -173,12 +173,16 @@ export function RegionMenu() {
       }}
       labels={{
         region: t.title,
+        regionAriaLabel: t.ariaLabel,
         language: t.language,
         currency: t.currency,
         back: t.back,
         search: t.search,
+        clearSearch: t.clearSearch,
         noLanguage: t.noLanguage,
+        noLanguageFor: t.noLanguageFor,
         noCurrency: t.noCurrency,
+        noCurrencyFor: t.noCurrencyFor,
         missingFx: t.missingFx,
       }}
     />

@@ -8,6 +8,7 @@ const requestSchema = z.strictObject({
   email: z.email().max(254),
   botCheckToken: z.string().max(4096).optional(),
   locale: z.enum(resellerLocales).optional(),
+  nextPath: z.string().min(1).max(256).optional(),
 })
 
 export async function POST(request: Request) {
@@ -42,9 +43,13 @@ export async function POST(request: Request) {
         email: body.email,
         botCheckToken: body.botCheckToken,
         locale,
+        ...(body.nextPath ? { nextPath: body.nextPath } : {}),
       },
       extractClientIp(request),
     )
+    if (payload.method === 'main_auth') {
+      return Response.json({ sent: false, ...payload })
+    }
     return Response.json({ sent: true, ...payload })
   } catch (err) {
     return jsonUpstreamError(err)

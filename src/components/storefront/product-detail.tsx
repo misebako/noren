@@ -341,7 +341,7 @@ export function ProductDetails({
                   showSavingsBadge
                 />
                 {!configurable && !stale && activeItem.priceUntil && (
-                  <Text size="xs" c="dimmed" className="tabular-nums">
+                  <Text size="xs" c="dimmed">
                     {storeT.priceValidUntil(
                       new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
                     )}
@@ -411,7 +411,7 @@ export function ProductDetails({
                     </Text>
                     {cartNotice.color === 'teal' && (
                       <Anchor component={Link} href="/cart" size="sm">
-                        {navT.cart}
+                        {cartT.viewCart}
                       </Anchor>
                     )}
                   </Group>
@@ -489,14 +489,14 @@ export function ProductDetails({
                 spellCheck={false}
                 value={promoCodeInput}
                 disabled={busy}
-                error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, prodT.checkoutError) : undefined}
+                error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
                 description={promoPreviewState.loading ? cartT.checkingPromo : undefined}
                 classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
                 rightSection={
                   promoHasError ? (
                     <CircleAlert size={16} aria-hidden="true" />
                   ) : promoVerified ? (
-                    <Check size={18} color="var(--mantine-color-green-text)" aria-label={cartT.validPromo} role="img" />
+                    <Check size={18} color="var(--mantine-color-teal-text)" aria-label={cartT.validPromo} role="img" />
                   ) : undefined
                 }
                 onChange={e => {
@@ -556,7 +556,7 @@ export function ProductDetails({
 
               <Group justify="flex-end" gap="xs">
                 <Button variant="default" disabled={busy} onClick={() => setFixedModalOpen(false)}>
-                  {navT.close}
+                  {norenMessages[locale].account.cancel}
                 </Button>
                 <Button
                   type="submit"

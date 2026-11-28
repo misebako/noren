@@ -170,14 +170,14 @@ export function OrderDetailClient({
         ...(order.accountMask ? [{ label: t.accountMaskTag, value: order.accountMask }] : []),
         {
           label: t.quantityLabel,
-          value: <Text span fw={500} className="tabular-nums">{order.quantity}</Text>,
+          value: <Text span fw={500}>{order.quantity}</Text>,
         },
         ...(order.promoCode ? [{ label: t.promoCodeLabel, value: order.promoCode }] : []),
         ...(order.originalTotalMinor
           ? [{
               label: t.originalTotalLabel,
               value: (
-                <Text span className="tabular-nums">
+                <Text span>
                   {formatPrice(BigInt(order.originalTotalMinor), order.currency, locale)}
                 </Text>
               ),
@@ -187,8 +187,8 @@ export function OrderDetailClient({
           ? [{
               label: t.discountLabel,
               value: (
-                <Text span c="teal" className="tabular-nums">
-                  -{formatPrice(BigInt(order.discountMinor), order.currency, locale)}
+                <Text span c="teal">
+                  −{formatPrice(BigInt(order.discountMinor), order.currency, locale)}
                 </Text>
               ),
             }]
@@ -196,7 +196,7 @@ export function OrderDetailClient({
         {
           label: t.totalPaidLabel,
           value: (
-            <Text span fw={700} className="tabular-nums">
+            <Text span fw={700}>
               {formatPrice(BigInt(order.totalMinor), order.currency, locale)}
             </Text>
           ),
@@ -205,7 +205,7 @@ export function OrderDetailClient({
           ? [{
               label: t.partialRefundedLabel,
               value: (
-                <Text span c="red" className="tabular-nums">
+                <Text span c="dimmed" fw={500}>
                   {formatPrice(partialRefundedBig, order.currency, locale)}
                 </Text>
               ),
@@ -214,15 +214,23 @@ export function OrderDetailClient({
         { label: t.policyLabel, value: t.policyValue[order.policy] },
         {
           label: t.createdAtLabel,
-          value: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-            new Date(order.createdAt),
+          value: (
+            <time dateTime={order.createdAt} suppressHydrationWarning>
+              {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                new Date(order.createdAt),
+              )}
+            </time>
           ),
         },
         ...(order.deadline
           ? [{
               label: t.deadlineLabel,
-              value: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                new Date(order.deadline),
+              value: (
+                <time dateTime={order.deadline} suppressHydrationWarning>
+                  {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                    new Date(order.deadline),
+                  )}
+                </time>
               ),
             }]
           : []),
@@ -250,12 +258,15 @@ export function OrderDetailClient({
       </Group>
 
       {exchanging ? (
-        <Paper withBorder radius="md" p="xl">
-          <Group justify="center" gap="sm">
-            <Loader size="sm" />
-            <Text size="sm">{t.exchangingGrant}</Text>
-          </Group>
-        </Paper>
+        <Stack gap="md">
+          <Title order={1}>{t.title}</Title>
+          <Paper withBorder radius="md" p="xl">
+            <Group justify="center" gap="sm" role="status">
+              <Loader size="sm" />
+              <Text size="sm">{t.exchangingGrant}</Text>
+            </Group>
+          </Paper>
+        </Stack>
       ) : order && detailState ? (
         <Stack gap="md">
           {shouldPoll && (
@@ -381,7 +392,7 @@ export function OrderDetailClient({
                     <OrderActionConfirm
                       warning={confirmAction === 'cancel' ? t.cancelOrderWarning : t.requestRefundWarning}
                       confirmLabel={confirmAction === 'cancel' ? t.cancelOrderConfirm : t.requestRefundConfirm}
-                      keepLabel={t.keepOrder}
+                      keepLabel={confirmAction === 'cancel' ? t.keepOrder : norenMessages[locale].account.cancel}
                       submittingLabel={t.submittingLabel}
                       busy={actionBusy}
                       onConfirm={handleConfirmOrderAction}
@@ -441,6 +452,7 @@ export function OrderDetailClient({
         </Stack>
       ) : (
         <Stack gap="md">
+          <Title order={1}>{t.title}</Title>
           {exchangeError && (
             <Alert color="orange" variant="light">
               {exchangeError}

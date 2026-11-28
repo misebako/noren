@@ -76,6 +76,8 @@ export function CartClient({
   const [email, setEmail] = useState('')
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
+  const [confirmRemoveQuoteId, setConfirmRemoveQuoteId] = useState<string | null>(null)
+  const [removingQuoteId, setRemovingQuoteId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -185,6 +187,22 @@ export function CartClient({
 
   function toggleKey(key: string, checked: boolean) {
     setUnchecked(prev => (checked ? prev.filter(item => item !== key) : [...new Set([...prev, key])]))
+  }
+
+  async function handleRemoveConfigured(priceRequestId: string) {
+    if (removingQuoteId || busy) return
+    setRemovingQuoteId(priceRequestId)
+    setError(null)
+    try {
+      const res = await removeConfigured(priceRequestId)
+      if (!res.ok) {
+        setError(localizedNorenError(locale, res.code, t.removeConfiguredError))
+        return
+      }
+      setConfirmRemoveQuoteId(null)
+    } finally {
+      setRemovingQuoteId(null)
+    }
   }
 
   async function handleCheckout(event: FormEvent) {
@@ -338,22 +356,44 @@ export function CartClient({
                             </Text>
                           </Stack>
                           <Group gap="xs">
-                            <Text size="sm" c="dimmed">{prodT.quantity}: 1</Text>
+                            <Text size="sm" c="dimmed">{norenMessages[locale].orders.quantityText(1)}</Text>
                             {catalogItem && (
                               <Anchor component={Link} size="sm" href={replaceHref}>
                                 {t.reQuote}
                               </Anchor>
                             )}
-                            <ActionIcon
-                              size="input-sm"
-                              variant="subtle"
-                              color="gray"
-                              aria-label={`${t.remove}: ${ci.title}`}
-                              disabled={busy}
-                              onClick={() => removeConfigured(ci.priceRequestId)}
-                            >
-                              <Trash2 size={17} aria-hidden="true" />
-                            </ActionIcon>
+                            {confirmRemoveQuoteId === ci.priceRequestId ? (
+                              <Group gap="xs">
+                                <Button
+                                  size="xs"
+                                  variant="default"
+                                  disabled={busy || removingQuoteId === ci.priceRequestId}
+                                  onClick={() => setConfirmRemoveQuoteId(null)}
+                                >
+                                  {norenMessages[locale].account.cancel}
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  color="red"
+                                  loading={removingQuoteId === ci.priceRequestId}
+                                  disabled={busy}
+                                  onClick={() => void handleRemoveConfigured(ci.priceRequestId)}
+                                >
+                                  {t.remove}
+                                </Button>
+                              </Group>
+                            ) : (
+                              <ActionIcon
+                                size="input-sm"
+                                variant="subtle"
+                                color="gray"
+                                aria-label={t.removeItemAria(ci.title)}
+                                disabled={busy || removingQuoteId !== null}
+                                onClick={() => setConfirmRemoveQuoteId(ci.priceRequestId)}
+                              >
+                                <Trash2 size={17} aria-hidden="true" />
+                              </ActionIcon>
+                            )}
                           </Group>
                         </Stack>
                       </Group>
@@ -370,7 +410,7 @@ export function CartClient({
                   const maxQty = item ? quantityLimit(item) : 0
                   const effectiveQty = item ? Math.min(line.quantity, Math.max(1, maxQty)) : line.quantity
                   const imgs = item ? itemImages(item) : []
-                  const displayName = item ? itemDisplayName(item) : line.skuId
+                  const displayName = item ? itemDisplayName(item) : t.unavailable
                   const variantName = item ? itemVariantTitle(item) : null
                   const rowTitle = item && item.productName && variantName && variantName.trim().toLowerCase() !== item.productName.trim().toLowerCase()
                     ? `${item.productName} - ${variantName}`
@@ -399,7 +439,7 @@ export function CartClient({
                                 {rowTitle}
                               </Anchor>
                             ) : (
-                              <Text fw={600}>{rowTitle}</Text>
+                              <Text fw={600} c="red">{rowTitle}</Text>
                             )}
                             {lineSubtotal !== null ? (
                               <OfferPriceText minor={lineSubtotal} size="md" fw={700} align="flex-end" />
@@ -407,9 +447,6 @@ export function CartClient({
                               <Text size="sm" c="dimmed">—</Text>
                             )}
                           </Flex>
-                          {!item && (
-                            <Text size="sm" c="red">{t.unavailable}</Text>
-                          )}
                           {item && stale && (
                             <Text size="sm" c="orange">{storeT.stalePriceLabel}</Text>
                           )}
@@ -422,11 +459,11 @@ export function CartClient({
                               max={Math.max(1, maxQty)}
                               value={line.quantity}
                               disabled={!available || busy}
-                              w={78}
+                              w={96}
                               size="sm"
                               allowDecimal={false}
                               allowNegative={false}
-                              aria-label={`${prodT.quantity}: ${rowTitle}`}
+                              aria-label={t.quantityAria(rowTitle)}
                               onChange={val => {
                                 const num = typeof val === 'number' ? val : Number(val)
                                 if (Number.isFinite(num) && num >= 1) {
@@ -438,7 +475,7 @@ export function CartClient({
                               size="input-sm"
                               variant="subtle"
                               color="gray"
-                              aria-label={`${t.remove}: ${rowTitle}`}
+                              aria-label={t.removeItemAria(rowTitle)}
                               disabled={busy}
                               onClick={() => remove(line.skuId)}
                             >
@@ -498,14 +535,14 @@ export function CartClient({
                   spellCheck={false}
                   value={promoCodeInput}
                   disabled={busy || selectedCheckoutItems.length === 0}
-                  error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, prodT.checkoutError) : undefined}
+                  error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
                   description={promoPreviewState.loading ? t.checkingPromo : undefined}
                   classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
                   rightSection={
                     promoHasError ? (
                       <CircleAlert size={16} aria-hidden="true" />
                     ) : promoVerified ? (
-                      <Check size={18} color="var(--mantine-color-green-text)" aria-label={t.validPromo} role="img" />
+                      <Check size={18} color="var(--mantine-color-teal-text)" aria-label={t.validPromo} role="img" />
                     ) : undefined
                   }
                   onChange={e => {

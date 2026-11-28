@@ -17,7 +17,7 @@ export function HelpArticleCards({
 }) {
   if (articles.length === 0) return null
   const storeT = norenMessages[locale].storefront
-  const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+  const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
 
   return (
     <SimpleGrid cols={{ base: 1, sm: 2, md: home ? 3 : 2 }} spacing="md">
@@ -38,14 +38,14 @@ export function HelpArticleCards({
               {(article.category || (article.featuredRank !== null && !home)) && (
                 <Group gap="xs" justify="space-between" wrap="nowrap">
                   {article.category ? (
-                    <Badge size="sm" variant="light" color="teal">
+                    <Badge size="sm" variant="light" color="gray">
                       {article.category.name}
                     </Badge>
                   ) : (
                     <span />
                   )}
                   {article.featuredRank !== null && !home && (
-                    <Badge size="xs" variant="outline" color="blue" leftSection={<Star size={10} aria-hidden />}>
+                    <Badge size="xs" variant="outline" color="blue" leftSection={<Star size={12} aria-hidden />}>
                       {storeT.featuredBadge}
                     </Badge>
                   )}
@@ -67,10 +67,12 @@ export function HelpArticleCards({
               pt="xs"
               style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}
             >
-              <Text size="xs" c="dimmed" className="tabular-nums">
-                {dateFmt.format(new Date(article.updatedAt))}
+              <Text size="xs" c="dimmed">
+                <time dateTime={article.updatedAt} suppressHydrationWarning>
+                  {dateFmt.format(new Date(article.updatedAt))}
+                </time>
               </Text>
-              <Group gap={4} c="var(--mantine-primary-color-filled)">
+              <Group gap={4} c="var(--mantine-primary-color-text)">
                 <Text size="xs" fw={600}>{storeT.readMore}</Text>
                 <ArrowRight size={13} aria-hidden />
               </Group>

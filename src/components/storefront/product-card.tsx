@@ -59,8 +59,8 @@ export function StockBadge({
   }
   if (item.availableCount !== null && item.availableCount > 0) {
     return (
-      <Badge size="sm" variant="light">
-        {t.stockRemaining.replace('{count}', String(item.availableCount))}
+      <Badge size="sm" variant="light" color="teal">
+        {t.stockRemaining(item.availableCount)}
       </Badge>
     )
   }
@@ -72,7 +72,7 @@ export function StockBadge({
     )
   }
   return (
-    <Badge size="sm" variant="light">
+    <Badge size="sm" variant="light" color="teal">
       {t.inStock}
     </Badge>
   )
@@ -148,7 +148,6 @@ export function ProductCards({
                         size="xl"
                         fw={700}
                         showBaseWhenConverted={false}
-                        truncate
                       />
                     ) : (
                       <Text size="md" fw={600}>
@@ -158,7 +157,7 @@ export function ProductCards({
                     <StockBadge item={item} locale={locale} nowMs={nowMs} />
                   </Group>
                   {baseRefText && (
-                    <Text size="xs" c="dimmed" truncate title={baseRefText} className="tabular-nums">
+                    <Text size="xs" c="dimmed">
                       {baseRefText}
                     </Text>
                   )}

@@ -44,7 +44,7 @@ export default async function HelpArticlePage({
   const { article, related } = detail
   const navT = norenMessages[locale].nav
   const storeT = norenMessages[locale].storefront
-  const updated = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(article.updatedAt))
+  const updated = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(article.updatedAt))
 
   return (
     <Stack maw="72ch" mx="auto" gap="xl">
@@ -61,9 +61,9 @@ export default async function HelpArticlePage({
       <Stack component="article" gap="md" lang={article.locale}>
         <Group gap="xs" align="center">
           {article.category && (
-            <Badge variant="light" color="teal">{article.category.name}</Badge>
+            <Badge variant="light" color="gray">{article.category.name}</Badge>
           )}
-          <Text size="xs" c="dimmed" className="tabular-nums">
+          <Text size="xs" c="dimmed" suppressHydrationWarning>
             {storeT.updatedOn(updated)}
           </Text>
         </Group>

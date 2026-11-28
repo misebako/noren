@@ -16,7 +16,9 @@ import { getServerPreferences } from '@/server/request-context'
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await getServerPreferences()
   const catalogRes = await getRequestCatalog(locale)
-  const storeName = catalogRes.state === 'ok' ? catalogRes.catalog.store.name : 'Store'
+  const storeName = catalogRes.state === 'ok'
+    ? catalogRes.catalog.store.name
+    : norenMessages[locale].nav.defaultStoreName
   return {
     title: {
       default: storeName,
