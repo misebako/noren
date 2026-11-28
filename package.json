@@ -4,6 +4,14 @@
   "private": true,
   "description": "Edge reseller store template for Misebako running on Cloudflare Workers (vinext + React 19 + Mantine 9).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/misebako/noren.git"
+  },
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite dev",
