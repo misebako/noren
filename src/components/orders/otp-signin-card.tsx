@@ -100,7 +100,7 @@ export function OtpSigninCard({
     return () => clearInterval(timer)
   }, [resendCooldown])
 
-  const check = useBotCheck(resolvedBotCheck, codeSent ? null : 'guest', {
+  const check = useBotCheck(resolvedBotCheck, 'guest', {
     locale,
     labels: botLabels,
   })
@@ -119,7 +119,7 @@ export function OtpSigninCard({
     e.preventDefault()
     if (!email.trim() || sending || verifying || redirecting) return
     if (codeSent && resendCooldown > 0) return
-    if (!codeSent && check.blocked) return
+    if (check.blocked) return
 
     setSending(true)
     setError(null)
@@ -128,7 +128,7 @@ export function OtpSigninCard({
     let usedBotToken = false
 
     try {
-      const botCheckToken = !codeSent ? await check.verify() : undefined
+      const botCheckToken = await check.verify()
       usedBotToken = Boolean(botCheckToken)
 
       const res = await fetch('/api/auth/send-code', {
@@ -149,10 +149,6 @@ export function OtpSigninCard({
       }
       if (!res.ok) {
         if (payload.code === 'bot_check_required') {
-          if (codeSent) {
-            setCodeSent(false)
-            setCode('')
-          }
           setError(t.botCheckRequired)
         } else {
           setError(localizedNorenError(locale, payload.code, t.authFailed))
@@ -267,8 +263,6 @@ export function OtpSigninCard({
             disabled={sending || verifying || redirecting || codeSent}
           />
 
-          {!codeSent && check.field}
-
           {codeSent && (
             <OtpCodeInput
               required
@@ -284,6 +278,8 @@ export function OtpSigninCard({
             />
           )}
 
+          {check.field}
+
           {!codeSent ? (
             <Button type="submit" loading={sending || redirecting} disabled={check.blocked || redirecting}>
               {redirecting ? t.redirectingSignIn : sending ? t.sendingCode : t.sendCode}
@@ -297,7 +293,7 @@ export function OtpSigninCard({
                   size="xs"
                   onClick={handleSendCode}
                   loading={sending}
-                  disabled={verifying || resendCooldown > 0}
+                  disabled={verifying || resendCooldown > 0 || check.blocked}
                 >
                   {resendCooldown > 0 ? t.resendIn(resendCooldown) : t.resendCode}
                 </Button>
