@@ -35,7 +35,7 @@ export default async function OrderDetailPage({
 
   let detail: ResellerOrderDetailResponse | null = null
   if (buyerToken && !sp.grant) {
-    const client = getResellerClient()
+    const client = getResellerClient(locale)
     if (client) {
       try {
         detail = await client.getBuyerOrder(id, buyerToken)

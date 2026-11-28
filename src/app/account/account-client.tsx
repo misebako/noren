@@ -639,7 +639,7 @@ function RecentOrdersCard({
             <DataList.Item key={entry.id}>
               <DataList.ItemLabel>
                 <Anchor component={Link} href={`/orders/${encodeURIComponent(entry.id)}`} size="sm" fw={600}>
-                  {entry.title}
+                  {entry.id}
                 </Anchor>
                 <Text size="xs" c="dimmed">
                   <time dateTime={entry.createdAt} suppressHydrationWarning>

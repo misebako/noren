@@ -1,5 +1,6 @@
 import { env as cfEnv, waitUntil as cfWaitUntil } from 'cloudflare:workers'
 import { createResellerClient } from '@misebako/sdk/client'
+import type { ResellerLocale } from '@misebako/sdk/schemas'
 
 export type NorenEnv =
   | {
@@ -62,12 +63,17 @@ export function getNorenEnv(): NorenEnv {
 }
 
 /** Instantiate an upstream `@misebako/sdk` client when configured. */
-export function getResellerClient() {
+export function getResellerClient(locale?: ResellerLocale) {
   const config = getNorenEnv()
   if (!config.configured) return null
   return createResellerClient({
     upstreamOrigin: config.upstreamOrigin,
     apiKey: config.apiKey,
+    fetcher: locale ? (input, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set('Accept-Language', locale)
+      return fetch(input, { ...init, headers })
+    } : undefined,
   })
 }
 

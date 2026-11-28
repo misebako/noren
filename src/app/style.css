@@ -4,3 +4,27 @@
     scroll-behavior: smooth;
   }
 }
+
+.mantine-Button-root[data-loading] .mantine-Button-inner {
+  opacity: 0;
+  color: transparent;
+  transform: translateY(100%);
+  transition: none;
+}
+
+.mantine-Button-root[data-loading] .mantine-Button-label,
+.mantine-Button-label[data-loading] {
+  opacity: 0;
+  color: transparent;
+}
+
+.mantine-Button-root:has(> .mantine-Button-loader) .mantine-Button-inner {
+  opacity: 0;
+  color: transparent;
+  transform: translateY(100%);
+  transition: none;
+}
+
+.mantine-Button-loader {
+  transform: translate(-50%, calc(-50% + calc(0.0625rem * var(--mantine-scale))));
+}

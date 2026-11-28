@@ -1,8 +1,13 @@
 import { ResellerClientError } from '@misebako/sdk/client'
 import { getResellerClient } from './env'
+import { getServerLocale } from './request-context'
 
 export function requireResellerClient() {
   return getResellerClient()
+}
+
+export async function localizedResellerClient(request: Request) {
+  return getResellerClient(await getServerLocale(new URL(request.url).searchParams.get('locale')))
 }
 
 export function unconfiguredResponse() {

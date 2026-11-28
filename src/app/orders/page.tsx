@@ -28,7 +28,7 @@ export default async function OrdersPage({
   const initialSearchOrderId = !sp.grant && sp.orderId ? sp.orderId.trim() : null
   let ordersData: ResellerBuyerOrdersResponse | null = null
   if (buyerToken && !sp.grant) {
-    const client = getResellerClient()
+    const client = getResellerClient(locale)
     if (client) {
       try {
         ordersData = await client.listBuyerOrders(

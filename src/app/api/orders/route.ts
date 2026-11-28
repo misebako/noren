@@ -1,8 +1,8 @@
-import { jsonUpstreamError, requireResellerClient, unauthorizedSessionResponse, unconfiguredResponse } from '@/server/route-helpers'
+import { jsonUpstreamError, localizedResellerClient, unauthorizedSessionResponse, unconfiguredResponse } from '@/server/route-helpers'
 import { readBuyerTokenFromCookieHeader } from '@/server/session-cookies'
 
 export async function GET(request: Request) {
-  const client = requireResellerClient()
+  const client = await localizedResellerClient(request)
   if (!client) return unconfiguredResponse()
 
   const buyerToken = readBuyerTokenFromCookieHeader(request.headers.get('cookie'))

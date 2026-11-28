@@ -82,15 +82,16 @@ export function OrdersClient({
 
   useEffect(() => {
     if (ordersData?.orders.length) {
-      rememberRecentOrders(ordersData.orders.map(o => ({ id: o.id, title: o.title, createdAt: o.createdAt })))
+      rememberRecentOrders(ordersData.orders)
     }
     setRecentOrders(readRecentOrders())
   }, [ordersData])
 
   const fetchOrders = useCallback(async (orderIdQuery: string | null) => {
-    const qs = orderIdQuery ? `?orderId=${encodeURIComponent(orderIdQuery)}` : ''
+    const qs = new URLSearchParams({ locale })
+    if (orderIdQuery) qs.set('orderId', orderIdQuery)
     try {
-      const res = await fetch(`/api/orders${qs}`, { method: 'GET', cache: 'no-store' })
+      const res = await fetch(`/api/orders?${qs}`, { method: 'GET', cache: 'no-store' })
       if (res.status === 401) {
         router.refresh()
         return
@@ -471,7 +472,7 @@ export function OrdersClient({
                   {recentOrders.slice(0, 8).map(entry => (
                     <DataList.Item key={entry.id}>
                       <DataList.ItemLabel>
-                        <Text size="sm" fw={600}>{entry.title}</Text>
+                        <Text size="sm" fw={600}>{entry.id}</Text>
                         <Text size="xs" c="dimmed">
                           <time dateTime={entry.createdAt} suppressHydrationWarning>
                             {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(

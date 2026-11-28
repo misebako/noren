@@ -269,7 +269,7 @@ export function OtpSigninCard({
           {check.field}
 
           {!codeSent ? (
-            <Button type="submit" loading={sending || redirecting} disabled={check.blocked || redirecting}>
+            <Button type="submit" loading={sending || redirecting} disabled={check.blocked}>
               {redirecting ? t.redirectingSignIn : sending ? t.sendingCode : t.sendCode}
             </Button>
           ) : (

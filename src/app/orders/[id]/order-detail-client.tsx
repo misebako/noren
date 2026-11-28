@@ -19,6 +19,7 @@ import {
   Title,
 } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
+import { credentialDefaultMaxChars } from '@misebako/sdk/quote-form'
 import type {
   ResellerLocale,
   ResellerOrderDetailResponse,
@@ -74,7 +75,7 @@ export function OrderDetailClient({
   }, [orderId])
 
   const refreshOrder = useCallback(async () => {
-    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}?locale=${locale}`, {
       method: 'GET',
       cache: 'no-store',
     })
@@ -85,12 +86,12 @@ export function OrderDetailClient({
     if (!res.ok) return
     const next = await res.json().catch(() => null) as ResellerOrderDetailResponse | null
     if (next) setDetailState(next)
-  }, [orderId, router])
+  }, [orderId, locale, router])
 
   const order = detailState?.order
   useEffect(() => {
     if (order) {
-      rememberRecentOrders([{ id: order.id, title: order.title, createdAt: order.createdAt }])
+      rememberRecentOrders([order])
     }
   }, [order])
   const shouldPoll = Boolean(
@@ -107,12 +108,12 @@ export function OrderDetailClient({
 
   async function handleSubmitCredential(event: FormEvent) {
     event.preventDefault()
-    if (!order?.needsInput || !credentialValue.trim() || credentialBusy) return
+    if (!order?.needsInput || !credentialValue.trim() || credentialValue.length > credentialDefaultMaxChars || credentialBusy) return
     setCredentialBusy(true)
     setActionError(null)
     setCredentialSuccess(null)
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/credentials`, {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/credentials?locale=${locale}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -141,7 +142,7 @@ export function OrderDetailClient({
     setActionError(null)
     const endpoint = confirmAction === 'cancel' ? 'cancel' : 'refund'
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/${endpoint}`, {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/${endpoint}?locale=${locale}`, {
         method: 'POST',
       })
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }

@@ -244,6 +244,12 @@ async function main() {
     console.log(`[PASS] Chromeless /c/[token] wallet pay & worker fulfillment verified (${deliveredId})`)
 
     // 8. View delivered order on Noren /orders, click into /orders/[id], reveal redeem code, then sign out cleanly via UI
+    const newTitle = '新版工作室通行证'
+    await db.skuTranslation.update({ where: { skuId_locale: { skuId: 'studio-pass', locale: 'zh-CN' } }, data: { title: newTitle } })
+    await page.goto(`${NOREN}/orders?locale=zh-CN`, { waitUntil: 'load' })
+    await page.getByRole('link', { name: newTitle, exact: true }).waitFor()
+    const receipt = await page.request.get(`${NOREN}/api/orders/${deliveredId}?locale=zh-CN`)
+    assert.equal((await receipt.json()).order.title, newTitle)
     await page.goto(`${NOREN}/orders`, { waitUntil: 'load' })
     await page.waitForTimeout(600)
     assert.ok((await page.locator('main').innerText()).includes('Studio Pass'), 'Noren /orders must display delivered order')
@@ -258,8 +264,8 @@ async function main() {
 
     await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
     await page.getByText(creds.buyer.email).first().waitFor({ state: 'visible', timeout: 10000 })
-    await page.getByRole('button', { name: 'Sign out', exact: true }).first().click()
-    await page.getByRole('button', { name: 'Sign out session', exact: true }).click()
+    await page.getByRole('button', { name: 'Sign Out', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Sign Out Session', exact: true }).click()
     await page.locator('input[type="email"]').first().waitFor({ state: 'visible', timeout: 10000 })
     console.log('[PASS] Noren /account UI sign-out verified cleanly')
 

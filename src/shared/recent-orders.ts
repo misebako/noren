@@ -1,6 +1,5 @@
 export interface RecentOrderEntry {
   id: string
-  title: string
   createdAt: string
   seenAt: number
 }
@@ -18,14 +17,13 @@ function normalizeEntries(raw: unknown): RecentOrderEntry[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue
     const id = typeof (item as { id?: unknown }).id === 'string' ? (item as { id: string }).id.trim() : ''
-    const title = typeof (item as { title?: unknown }).title === 'string' ? (item as { title: string }).title.trim().slice(0, 160) : ''
     const createdAt = typeof (item as { createdAt?: unknown }).createdAt === 'string' ? (item as { createdAt: string }).createdAt : ''
     const seenAtRaw = (item as { seenAt?: unknown }).seenAt
     const seenAt = typeof seenAtRaw === 'number' && Number.isSafeInteger(seenAtRaw) ? seenAtRaw : now
-    if (!UUID_RE.test(id) || !title || !createdAt || seenAt <= cutoff || seenAt > now + 60_000) continue
+    if (!UUID_RE.test(id) || !createdAt || seenAt <= cutoff || seenAt > now + 60_000) continue
     const prev = map.get(id)
     if (!prev || seenAt > prev.seenAt) {
-      map.set(id, { id, title, createdAt, seenAt })
+      map.set(id, { id, createdAt, seenAt })
     }
   }
   return Array.from(map.values())
@@ -45,12 +43,12 @@ export function readRecentOrders(): RecentOrderEntry[] {
   }
 }
 
-export function rememberRecentOrders(entries: Array<{ id: string; title: string; createdAt: string }>): void {
+export function rememberRecentOrders(entries: Pick<RecentOrderEntry, 'id' | 'createdAt'>[]): void {
   if (typeof window === 'undefined' || entries.length === 0) return
   try {
     const now = Date.now()
     const merged = normalizeEntries([
-      ...entries.map(e => ({ id: e.id, title: e.title, createdAt: e.createdAt, seenAt: now })),
+      ...entries.map(entry => ({ id: entry.id, createdAt: entry.createdAt, seenAt: now })),
       ...readRecentOrders(),
     ])
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
