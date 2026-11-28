@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import '@mantine/core/styles.css'
 import '@misebako/ui/styles.css'
 import './style.css'
-import { ColorSchemeScript, mantineHtmlProps, MantineProvider } from '@mantine/core'
-import { misebakoTheme } from '@misebako/ui/theme'
+import { ColorSchemeScript, mantineHtmlProps } from '@mantine/core'
+import { AppearanceProvider } from '@misebako/ui/appearance-provider'
 import { CartProvider } from '@/components/checkout/cart-provider'
 import { DisplayPricesProvider } from '@/components/layout/display-currency'
 import { NorenAppShell } from '@/components/layout/noren-shell'
@@ -38,12 +38,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const currencies = Array.from(new Set([baseCurrency, ...rates.map(r => r.currency)]))
 
   return (
-    <html lang={prefs.locale} {...mantineHtmlProps} {...(prefs.colorScheme !== 'auto' ? { 'data-mantine-color-scheme': prefs.colorScheme } : {})}>
-      <head>
-        <ColorSchemeScript defaultColorScheme={prefs.colorScheme} />
-      </head>
+    <html lang={prefs.locale} {...mantineHtmlProps}>
+      <head><ColorSchemeScript defaultColorScheme="auto" /></head>
       <body>
-        <MantineProvider defaultColorScheme={prefs.colorScheme} theme={misebakoTheme}>
+        <AppearanceProvider legacyCookieName="noren_scheme">
           <DisplayPricesProvider
             locale={prefs.locale}
             baseCurrency={baseCurrency}
@@ -60,7 +58,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               </CartProvider>
             </BuyerProvider>
           </DisplayPricesProvider>
-        </MantineProvider>
+        </AppearanceProvider>
       </body>
     </html>
   )

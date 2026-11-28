@@ -8,15 +8,11 @@ import {
   LOCALE_COOKIE_NAME,
   normalizeReferralCode,
   REFERRAL_COOKIE_NAME,
-  SCHEME_COOKIE_NAME,
 } from '@/shared/cookie-names'
-
-export type ColorSchemePreference = 'auto' | 'light' | 'dark'
 
 export interface ServerPreferences {
   locale: ResellerLocale
   currency: string | null
-  colorScheme: ColorSchemePreference
   initialReferralCode: string | null
   quoteSessionToken: string | null
 }
@@ -27,12 +23,7 @@ function normalizeCurrency(raw?: string | null): string | null {
   return /^[A-Z]{3}$/.test(upper) ? upper : null
 }
 
-function normalizeScheme(raw?: string | null): ColorSchemePreference {
-  if (raw === 'light' || raw === 'dark' || raw === 'auto') return raw
-  return 'auto'
-}
-
-/** Read SSR locale, display currency, color scheme, referral, and quote session cookies once per request. */
+/** Read SSR locale, display currency, referral, and quote session cookies once per request. */
 export async function getServerPreferences(queryLocale?: string | null): Promise<ServerPreferences> {
   const [cookieStore, headerList] = await Promise.all([cookies(), headers()])
   const locale = resolveRequestLocale({
@@ -49,7 +40,6 @@ export async function getServerPreferences(queryLocale?: string | null): Promise
   return {
     locale,
     currency: normalizeCurrency(cookieStore.get(CURRENCY_COOKIE_NAME)?.value),
-    colorScheme: normalizeScheme(cookieStore.get(SCHEME_COOKIE_NAME)?.value),
     initialReferralCode: normalizeReferralCode(cookieStore.get(REFERRAL_COOKIE_NAME)?.value),
     quoteSessionToken,
   }
