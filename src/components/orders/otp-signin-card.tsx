@@ -3,12 +3,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
-import {
-  resolvePublicBotCheck,
-  type BotCheckProvider,
-  type PublicBotCheck,
-  type ResellerLocale,
-  type ResellerPublicInfo,
+import type {
+  PublicBotCheck,
+  ResellerLocale,
+  ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { BotCheckError, useBotCheck } from '@misebako/ui/bot-check'
 import { OtpCodeInput } from '@misebako/ui/otp-input'
@@ -18,10 +16,8 @@ import { localizedNorenError, norenMessages } from '@/i18n'
 
 interface OtpSigninCardProps {
   locale: ResellerLocale
-  store?: Pick<ResellerPublicInfo, 'id' | 'botCheck' | 'botCheckProvider' | 'botCheckSiteKey'> | null
+  store?: Pick<ResellerPublicInfo, 'id' | 'botCheck'> | null
   resellerId?: string
-  botCheckProvider?: BotCheckProvider
-  botCheckSiteKey?: string | null
   botCheck?: PublicBotCheck
   nextPath?: string | null
   onVerified?: () => void
@@ -54,8 +50,6 @@ export function OtpSigninCard({
   locale,
   store,
   resellerId,
-  botCheckProvider = 'none',
-  botCheckSiteKey = null,
   botCheck,
   nextPath,
   onVerified,
@@ -68,15 +62,9 @@ export function OtpSigninCard({
   const t = norenMessages[locale].orders
   const botLabels = norenMessages[locale].botCheck
 
-  const resolvedBotCheck = useMemo(
-    () =>
-      botCheck ?? resolvePublicBotCheck(
-        store ?? {
-          botCheckProvider,
-          botCheckSiteKey,
-        },
-      ),
-    [botCheck, store, botCheckProvider, botCheckSiteKey],
+  const resolvedBotCheck = useMemo<PublicBotCheck>(
+    () => botCheck ?? store?.botCheck ?? { enabled: false },
+    [botCheck, store],
   )
   const resolvedResellerId = store?.id ?? resellerId
   const safeNext = sanitizeNextPath(nextPath)

@@ -27,7 +27,7 @@ export function normalizeCartLines(raw: unknown): CartLine[] {
   return Array.from(bySku.entries()).map(([skuId, quantity]) => ({ skuId, quantity }))
 }
 
-export function parseCartCookie(raw?: string | null): CartLine[] {
+export function parseLocalCart(raw?: string | null): CartLine[] {
   if (!raw) return []
   try {
     return normalizeCartLines(JSON.parse(raw))
@@ -36,16 +36,8 @@ export function parseCartCookie(raw?: string | null): CartLine[] {
   }
 }
 
-export function serializeCartCookie(lines: CartLine[]): string {
-  return JSON.stringify(normalizeCartLines(lines))
-}
-
-export function parseLocalCart(raw: string | null): CartLine[] {
-  return parseCartCookie(raw)
-}
-
 export function serializeLocalCart(lines: CartLine[]): string {
-  return serializeCartCookie(lines)
+  return JSON.stringify(normalizeCartLines(lines))
 }
 
 export function mergeCartLines(

@@ -24,16 +24,16 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
-import {
-  resolvePublicBotCheck,
-  type ResellerBuyerProfileResponse,
-  type ResellerLocale,
-  type ResellerPhoneConfigResponse,
-  type ResellerPhoneSendInput,
-  type ResellerPhoneSendResponse,
-  type ResellerPhoneVerifyInput,
-  type ResellerPhoneVerifyResponse,
-  type ResellerPublicInfo,
+import type {
+  PublicBotCheck,
+  ResellerBuyerProfileResponse,
+  ResellerLocale,
+  ResellerPhoneConfigResponse,
+  ResellerPhoneSendInput,
+  ResellerPhoneSendResponse,
+  ResellerPhoneVerifyInput,
+  ResellerPhoneVerifyResponse,
+  ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
 import { Check, Copy, Laptop, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
@@ -86,7 +86,7 @@ export function AccountClient({
     replacePath: '/account',
   })
 
-  const resolvedBotCheck = useMemo(() => resolvePublicBotCheck(store), [store])
+  const resolvedBotCheck = useMemo<PublicBotCheck>(() => store?.botCheck ?? { enabled: false }, [store])
 
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)

@@ -7,7 +7,6 @@ export const REFERRAL_COOKIE_NAME = 'noren_ref'
 export const LOCALE_COOKIE_NAME = 'noren_locale'
 export const CURRENCY_COOKIE_NAME = 'noren_currency'
 export const SCHEME_COOKIE_NAME = 'noren_scheme'
-export const CART_COOKIE_NAME = 'noren_cart'
 
 export const REFERRAL_CODE_REGEX = /^[A-Za-z0-9_-]{4,32}$/
 

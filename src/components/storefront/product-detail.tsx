@@ -200,8 +200,7 @@ export function ProductDetails({
           'Idempotency-Key': crypto.randomUUID(),
         },
         body: JSON.stringify({
-          skuId: activeItem.skuId,
-          quantity: qtyNum,
+          items: [{ skuId: activeItem.skuId, quantity: qtyNum }],
           policy,
           ...(promoPreviewState.value ? { promoCode: promoPreviewState.value.promoCode } : {}),
           ...(catalog.store.affiliateEnabled && referralCode.trim()

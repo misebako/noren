@@ -12,12 +12,10 @@ import {
   CART_STORAGE_KEY,
   mergeCartLines,
   normalizeCartLines,
-  parseCartCookie,
   parseLocalCart,
   serializeLocalCart,
   type CartLine,
 } from '@/shared/cart-codec'
-import { CART_COOKIE_NAME } from '@/shared/cookie-names'
 import { savePromo } from '@/shared/promo-storage'
 
 const PENDING_CHECKOUT_STORAGE_KEY = 'noren:pending-checkout-skus'
@@ -42,26 +40,6 @@ export function consumePendingCheckoutSkus(): string[] {
   } catch {
     return []
   }
-}
-
-function readLegacyCartCookie(): CartLine[] {
-  if (typeof document === 'undefined') return []
-  const prefix = `${CART_COOKIE_NAME}=`
-  for (const part of document.cookie.split(';')) {
-    const trimmed = part.trim()
-    if (!trimmed.startsWith(prefix)) continue
-    try {
-      return parseCartCookie(decodeURIComponent(trimmed.slice(prefix.length)))
-    } catch {
-      return []
-    }
-  }
-  return []
-}
-
-function clearLegacyCartCookie(): void {
-  if (typeof document === 'undefined') return
-  document.cookie = `${CART_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
 }
 
 function readLocalCartClient(): CartLine[] {
@@ -123,22 +101,7 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
   }, [])
 
   useEffect(() => {
-    const local = readLocalCartClient()
-    const legacy = readLegacyCartCookie()
-    let resolved = local
-    if (legacy.length > 0) {
-      const merged = [...legacy]
-      for (const item of local) {
-        if (merged.length >= CART_MAX_ITEMS) break
-        if (!merged.some(line => line.skuId === item.skuId)) {
-          merged.push(item)
-        }
-      }
-      resolved = normalizeCartLines(merged)
-      writeLocalCartClient(resolved)
-      clearLegacyCartCookie()
-    }
-    setLines(resolved)
+    setLines(readLocalCartClient())
     setHydrated(true)
     const promoParam = new URLSearchParams(window.location.search).get('promo')
     if (promoParam) {
