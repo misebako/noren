@@ -4,7 +4,7 @@ dist/
 .vinext/
 .wrangler/
 .dev.vars
-next-env.d.ts
+/next-env.d.ts
 worker-configuration.d.ts
 *.tsbuildinfo
 .DS_Store
