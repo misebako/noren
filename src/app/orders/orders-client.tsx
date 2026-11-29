@@ -29,6 +29,7 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { isAwaitingInput, orderStateColor } from '@misebako/ui/order-status'
+import { CheckoutLink, PendingCheckoutTable } from '@misebako/ui/pending-checkout-table'
 import { BookOpen, Check, Copy, LogOut, Search, Trash2 } from 'lucide-react'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useBuyer } from '@/components/orders/buyer-provider'
@@ -90,16 +91,17 @@ export function OrdersClient({
     setRecentOrders(readRecentOrders())
   }, [ordersData])
 
-  const fetchOrders = useCallback(async (orderIdQuery: string | null) => {
+  const fetchOrders = useCallback(async (orderIdQuery: string | null, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ locale })
     if (orderIdQuery) qs.set('orderId', orderIdQuery)
     try {
-      const res = await fetch(`/api/orders?${qs}`, { method: 'GET', cache: 'no-store' })
+      const res = await fetch(`/api/orders?${qs}`, { method: 'GET', cache: 'no-store', signal })
       if (res.status === 401) {
         router.refresh()
         return
       }
       const payload = await res.json().catch(() => null) as (ResellerBuyerOrdersResponse & { code?: string }) | null
+      if (signal?.aborted) return
       if (!res.ok || !payload || !Array.isArray(payload.orders)) {
         setLoadError(localizedNorenError(locale, payload?.code, t.loadError))
         return
@@ -107,22 +109,28 @@ export function OrdersClient({
       setLoadError(null)
       setOrdersData(payload)
     } catch {
-      setLoadError(localizedNorenError(locale, 'upstream_unreachable', t.loadError))
+      if (!signal?.aborted) setLoadError(localizedNorenError(locale, 'upstream_unreachable', t.loadError))
     }
   }, [router, locale, t.loadError])
 
   const hasOpenOrders = useMemo(
-    () => Boolean(ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING')),
+    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING')),
     [ordersData],
   )
 
   useEffect(() => {
-    if (!ordersData || !hasOpenOrders) return
-    const timer = setInterval(() => {
-      void fetchOrders(activeSearchOrderId)
-    }, 3000)
-    return () => clearInterval(timer)
-  }, [ordersData, hasOpenOrders, activeSearchOrderId, fetchOrders])
+    if (!hasOpenOrders || signingOut || searching) return
+    const controller = new AbortController()
+    async function poll() {
+      await fetchOrders(activeSearchOrderId, controller.signal)
+      if (!controller.signal.aborted) timer = setTimeout(poll, 3000)
+    }
+    let timer = setTimeout(poll, 3000)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [hasOpenOrders, signingOut, searching, activeSearchOrderId, fetchOrders])
 
   async function handleSearchSubmit(event: FormEvent) {
     event.preventDefault()
@@ -221,6 +229,25 @@ export function OrdersClient({
             </Paper>
           )}
 
+          {!!ordersData.pendingCheckouts?.length && (
+            <Stack gap="xs">
+              <Title order={2}>{t.pendingCheckouts}</Title>
+              <Text c="dimmed" size="sm">{t.resumeCheckoutHint}</Text>
+              <PendingCheckoutTable
+                labels={{ heading: t.pendingCheckouts, product: t.productLabel, amount: t.amountColumn, status: t.statusColumn, actions: t.actionsColumn }}
+                rows={ordersData.pendingCheckouts.map(checkout => ({
+                  id: checkout.id,
+                  title: checkout.items.map(item => `${item.title} × ${item.quantity}`).join(' · '),
+                  description: new Date(checkout.createdAt).toLocaleDateString(locale, { timeZone: 'UTC' }),
+                  amount: formatPrice(BigInt(checkout.totalMinor), checkout.currency, locale),
+                  status: checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment,
+                  color: 'blue',
+                  actions: <CheckoutLink href={checkout.checkoutUrl}>{t.resumeCheckout}</CheckoutLink>,
+                }))}
+              />
+            </Stack>
+          )}
+
           <form onSubmit={handleSearchSubmit}>
             <Group align="end" gap="xs" wrap="wrap">
               <TextInput
@@ -276,15 +303,17 @@ export function OrdersClient({
           )}
 
           {ordersData.orders.length === 0 && !activeSearchOrderId ? (
-            <Paper withBorder radius="md" p="xl">
-              <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.emptyOrders} description={t.emptyOrdersHint}>
-                <EmptyState.Actions>
-                  <Button component={Link} href="/products" variant="default" size="xs">
-                    {t.browse}
-                  </Button>
-                </EmptyState.Actions>
-              </EmptyState>
-            </Paper>
+            !ordersData.pendingCheckouts?.length && (
+              <Paper withBorder radius="md" p="xl">
+                <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.emptyOrders} description={t.emptyOrdersHint}>
+                  <EmptyState.Actions>
+                    <Button component={Link} href="/products" variant="default" size="xs">
+                      {t.browse}
+                    </Button>
+                  </EmptyState.Actions>
+                </EmptyState>
+              </Paper>
+            )
           ) : (
             <Stack gap="sm">
               <Group justify="space-between" align="end" wrap="wrap" gap="sm">

@@ -438,6 +438,19 @@ async function main() {
     await page.waitForURL(u => u.pathname.startsWith('/c/'), { timeout: 15000 })
     await assertNoUiDefects(page, 'Checkout desk /c/[token] (1280px)', true)
 
+    const deskUrl = page.url()
+    const history = await ctx.newPage()
+    await history.goto(`${NOREN}/orders?locale=en-US`)
+    const resume = history.getByRole('table', { name: 'Unfinished Checkouts' }).getByRole('link', { name: 'Continue Checkout' })
+    await resume.waitFor()
+    assert.equal(await resume.getAttribute('href'), deskUrl)
+    const [reopened] = await Promise.all([history.waitForEvent('popup'), resume.click()])
+    await reopened.waitForURL(deskUrl)
+    await reopened.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).waitFor()
+    await reopened.close()
+    await history.close()
+    console.log('[PASS] Noren My Orders reopens the original unfinished checkout with its discounted total')
+
     const walletPayment = page.waitForResponse(response =>
       response.url().startsWith(`${MAIN}/api/v1/reseller-checkout/`) && response.request().method() === 'POST')
     await page.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).click()

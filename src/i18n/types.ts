@@ -290,6 +290,11 @@ export interface NorenMessages {
     backHome: string
   }
   orders: {
+    pendingCheckouts: string
+    resumeCheckout: string
+    resumeCheckoutHint: string
+    checkoutOpen: string
+    awaitingPayment: string
     title: string
     backToStore: string
     signInTitle: string

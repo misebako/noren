@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const orderId = new URL(request.url).searchParams.get('orderId')?.trim() || undefined
   try {
     const result = await client.listBuyerOrders(buyerToken, orderId ? { orderId } : undefined)
-    return Response.json(result)
+    return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     return jsonUpstreamError(err)
   }
