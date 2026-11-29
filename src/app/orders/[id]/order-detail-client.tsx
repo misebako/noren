@@ -30,6 +30,7 @@ import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderStateColor } from '@misebako/ui/order-status'
 import { ArrowLeft, Check, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
+import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { rememberRecentOrders } from '@/shared/recent-orders'
@@ -369,6 +370,7 @@ export function OrderDetailClient({
                   {t.refundDeclinedNotice}
                 </Alert>
               )}
+              <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={refreshOrder} />
 
               {order.reason && (
                 order.reason === 'SUPPLIER_PRICE_CHANGED' ? (
