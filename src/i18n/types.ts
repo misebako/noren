@@ -11,6 +11,7 @@ export interface NorenMessages {
   nav: {
     skip: string
     navLabel: string
+    loadingPage: string
     defaultStoreName: string
     home: string
     products: string

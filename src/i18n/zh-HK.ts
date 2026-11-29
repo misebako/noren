@@ -4,6 +4,7 @@ export const zhHKMessages: NorenMessages = {
   nav: {
     skip: '跳至主要內容',
     navLabel: '主要導覽',
+    loadingPage: '正在載入頁面',
     defaultStoreName: '商店',
     home: '首頁',
     products: '商品',

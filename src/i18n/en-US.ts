@@ -4,6 +4,7 @@ export const enUSMessages: NorenMessages = {
   nav: {
     skip: 'Skip to Content',
     navLabel: 'Main Navigation',
+    loadingPage: 'Loading Page',
     defaultStoreName: 'Store',
     home: 'Home',
     products: 'Products',

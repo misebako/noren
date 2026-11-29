@@ -43,6 +43,34 @@ async function assertNoUiDefects(page: Page, label: string, checkWhiteLabel = tr
   }
 }
 
+async function checkNavigationProgress(page: Page) {
+  const aboutPayload = (url: URL) => url.pathname === '/about' && url.searchParams.has('_rsc')
+  const gate = Promise.withResolvers<void>()
+  await page.route(aboutPayload, async route => {
+    await gate.promise
+    await route.continue()
+  })
+  try {
+    await page.goto(`${NOREN}/`)
+    await page.getByRole('button', { name: 'Account & Sessions' }).waitFor()
+    const progress = page.getByRole('progressbar', { name: 'Loading Page' })
+    assert.equal(await progress.isVisible(), false)
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'About' }).click()
+    await progress.waitFor({ timeout: 5000 })
+    assert.equal(await progress.textContent(), '')
+    const aboutHeading = page.getByRole('heading', { level: 1, name: /^About Us/ })
+    assert.equal(await aboutHeading.isVisible(), false)
+    gate.resolve()
+    await page.waitForURL(`${NOREN}/about`)
+    await aboutHeading.waitFor()
+    await progress.waitFor({ state: 'hidden', timeout: 5000 })
+  } finally {
+    gate.resolve()
+    await page.unroute(aboutPayload)
+  }
+  console.log('[PASS] Noren shows navigation progress while waiting for server-rendered content')
+}
+
 async function checkQuoteFeedback(page: Page) {
   const db = database()
   await page.goto(`${NOREN}/products/session-quote?qty=1&locale=zh-CN`)
@@ -98,8 +126,10 @@ async function main() {
       }
     })
 
-    await checkQuoteFeedback(page)
-    if (process.env.NOREN_E2E_CASE === 'quote-feedback') {
+    const selectedCase = process.env.NOREN_E2E_CASE
+    if (selectedCase !== 'quote-feedback') await checkNavigationProgress(page)
+    if (selectedCase !== 'navigation-progress') await checkQuoteFeedback(page)
+    if (selectedCase === 'quote-feedback' || selectedCase === 'navigation-progress') {
       assert.deepEqual(pageErrors, [])
       assert.deepEqual(consoleErrors, [])
       return
