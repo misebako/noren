@@ -10,9 +10,9 @@ import { localizedNorenError, norenMessages } from '@/i18n'
 const labels = {
   'en-US': { title: 'Original Payment Refund', request: 'Request Original Refund', withdraw: 'Withdraw Request', amount: 'Requested Amount', wire: 'Refund to Original Payment Method', available: 'Available to Refund',
     hint: 'You cannot spend the requested amount while it is under review. You can withdraw the request before an admin approves it.',
-    closeHint: 'Submitting this request closes the order. You cannot retry delivery afterward.', closeRequest: 'Close Order and Request Refund', withdrawHint: 'Withdrawing returns the requested amount to store balance.',
-    unavailable: 'Unable to load refund status.', range: (minimum: string, maximum: string) => `Enter an amount from ${minimum} to ${maximum}.`,
-    states: ['Available to request','Awaiting admin review','Approved, not yet submitted','Awaiting payment provider confirmation','The payment provider confirmed the refund','Request declined; funds returned to store balance','Request withdrawn; funds returned to store balance','Refund failed; funds returned to store balance'] },
+    closeHint: 'Submitting this request closes the order. You cannot retry delivery afterward.', closeRequest: 'Close Order and Request Refund', withdrawHint: 'Withdrawing the request returns the requested amount to your store balance.',
+    unavailable: 'Unable to load refund status. Check your connection and try again.', range: (minimum: string, maximum: string) => `Enter an amount from ${minimum} to ${maximum}.`,
+    states: ['You can request a refund to your original payment method.','Waiting for admin review.','Approved. Waiting to be sent to the payment provider.','Waiting for the payment provider to confirm.','Refund confirmed by the payment provider.','Request declined. The funds were returned to your store balance.','Request withdrawn. The funds were returned to your store balance.','Refund failed. The funds were returned to your store balance.'] },
   'zh-CN': { title: '原路退款', request: '申请原路退款', withdraw: '撤回申请', amount: '申请金额', wire: '原路退回金额', available: '可申请金额',
     hint: '审核期间不能使用这笔金额。管理员批准前可以撤回申请。', closeHint: '提交申请会关闭这笔订单，之后不能再重试交付。',
     closeRequest: '关闭订单并申请退款', withdrawHint: '撤回后，申请金额将退至商店余额。', unavailable: '无法读取原路退款状态。', range: (minimum: string, maximum: string) => `可申请金额：${minimum} 至 ${maximum}。`,
