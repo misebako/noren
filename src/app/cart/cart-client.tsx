@@ -15,7 +15,6 @@ import {
   Grid,
   Group,
   Loader,
-  NativeSelect,
   NumberInput,
   Paper,
   Stack,
@@ -27,7 +26,6 @@ import type {
   ResellerCatalogResponse,
   ResellerCheckoutLineInput,
   ResellerLocale,
-  ResellerShortagePolicy,
 } from '@misebako/sdk/schemas'
 import { ProductCover } from '@misebako/ui/product-gallery'
 import { ArrowLeft, ArrowRight, Check, CircleAlert, ShoppingCart, Trash2 } from 'lucide-react'
@@ -72,7 +70,6 @@ export function CartClient({
   const itemMap = useMemo(() => new Map(catalog.items.map(i => [i.skuId, i])), [catalog.items])
 
   const [unchecked, setUnchecked] = useState<string[]>([])
-  const [policy, setPolicy] = useState<ResellerShortagePolicy>('WAIT')
   const [email, setEmail] = useState('')
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
@@ -224,7 +221,6 @@ export function CartClient({
         },
         body: JSON.stringify({
           items: selectedCheckoutItems,
-          policy,
           ...(promoPreviewState.value ? { promoCode: promoPreviewState.value.promoCode } : {}),
           ...(catalog.store.affiliateEnabled && referralCode.trim()
             ? { referralCode: referralCode.trim().toUpperCase() }
@@ -551,17 +547,6 @@ export function CartClient({
                     if (!val.trim()) clearSavedPromo()
                     setError(null)
                   }}
-                />
-
-                <NativeSelect
-                  label={t.shortagePolicyLabel}
-                  value={policy}
-                  disabled={busy}
-                  onChange={e => setPolicy(e.currentTarget.value === 'REFUND' ? 'REFUND' : 'WAIT')}
-                  data={[
-                    { value: 'WAIT', label: t.policyWait },
-                    { value: 'REFUND', label: t.policyRefund },
-                  ]}
                 />
 
                 <TextInput

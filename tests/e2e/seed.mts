@@ -10,6 +10,7 @@ import { configuredOpaqueSetup } from '../../../misebako/src/modules/identity/se
 import { enrolledFactor } from '../../../misebako/tests/fixtures/totp-fixture'
 import { prepareNativeKey } from '../../../misebako/src/modules/identity/server/native-key-material'
 import { manageOffer } from '../../../misebako/src/modules/catalog/server/local-offers'
+import { registerProvider } from '../../../misebako/src/modules/plugins/server/jobs'
 import { setPlatformRole } from '../../../misebako/scripts/lib/platform-role'
 import { bindResellerKey, createReseller, readWorkspaceResellers, saveResellerItems } from '../../../misebako/src/modules/resellers/server/workspace-service'
 import { createResellerPromo } from '../../../misebako/src/modules/resellers/server/marketing'
@@ -119,6 +120,12 @@ async function main() {
         unitMinor: 50n * unit,
       },
     })
+    await db.$transaction(tx => registerProvider(tx, 'feedback-test'))
+    await db.sku.create({ data: {
+      id: 'session-quote', title: 'Session Quote', description: 'Direct quote fixture', unitMinor: unit, providerId: 'feedback-test',
+      supplierPricingMode: 'FIXED', fulfillmentMode: 'DIRECT', merchantFixedPrice: true, allowBackorder: true,
+      quoteForm: [{ key: 'plan', label: 'Plan' }, { key: 'session', label: 'ChatGPT Session', type: 'credential' }],
+    } })
     await db.helpArticle.create({
       data: {
         slug: 'getting-started',
@@ -178,6 +185,7 @@ async function main() {
         items: [
           { skuId: 'studio-pass', retailUnitMinor: String(36n * unit), sortOrder: 1, active: true },
           { skuId: 'manual-svc', retailUnitMinor: String(60n * unit), sortOrder: 2, active: true },
+          { skuId: 'session-quote', pricingMode: 'FIXED', retailUnitMinor: String(2n * unit), sortOrder: 3, active: true },
         ],
       }),
     )

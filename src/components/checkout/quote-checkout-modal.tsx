@@ -1,13 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Alert,
   Button,
   Group,
   Loader,
   Modal,
-  NativeSelect,
   Stack,
   Text,
   TextInput,
@@ -18,7 +17,6 @@ import type {
   ResellerLocale,
   ResellerPriceRequestStatusResponse,
   ResellerQuotedSnapshot,
-  ResellerShortagePolicy,
 } from '@misebako/sdk/schemas'
 import { QuoteFormFields } from '@misebako/ui/quote-fields'
 import { ArrowRight, Check, CircleAlert, RefreshCw, ShoppingCart } from 'lucide-react'
@@ -71,9 +69,15 @@ export function QuoteCheckoutModal({
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [declineCode, setDeclineCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const sessionGroup = useRef<HTMLDivElement>(null)
+  const sessionErrorId = useId()
+  const sessionError = declineCode === 'quote_session_expired' || declineCode === 'quote_session_invalid'
+  const blockedQuote = declineCode?.startsWith('quote_blocked_')
+  useEffect(() => {
+    if (phase === 'form' && sessionError) sessionGroup.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+  }, [phase, sessionError])
 
   const [email, setEmail] = useState('')
-  const [policy, setPolicy] = useState<ResellerShortagePolicy>('WAIT')
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
 
@@ -177,7 +181,7 @@ export function QuoteCheckoutModal({
           locale,
         }),
       })
-      const createPayload = await createRes.json().catch(() => ({})) as { id?: string; code?: string }
+      const createPayload = await createRes.json().catch(() => ({})) as { id?: string; expiresAt?: string; code?: string }
       if (pollGenRef.current !== gen) return
       if (!createRes.ok || !createPayload.id) {
         setError(localizedNorenError(locale, createPayload.code, prodT.quoteError))
@@ -186,9 +190,11 @@ export function QuoteCheckoutModal({
       }
 
       const requestId = createPayload.id
+      const expiresAt = Date.parse(createPayload.expiresAt ?? '')
 
       const poll = async () => {
         if (pollGenRef.current !== gen) return
+        if (Date.now() >= expiresAt) { setPhase('expired'); return }
         try {
           const statusRes = await fetch(`/api/price-requests/${encodeURIComponent(requestId)}`, {
             method: 'GET',
@@ -196,6 +202,11 @@ export function QuoteCheckoutModal({
           })
           if (pollGenRef.current !== gen) return
           const statusJson = await statusRes.json().catch(() => null) as (ResellerPriceRequestStatusResponse & { code?: string }) | null
+          if (pollGenRef.current !== gen) return
+          if (Number.isFinite(expiresAt) && (statusRes.status === 429 || statusRes.status >= 500)) {
+            pollTimerRef.current = setTimeout(poll, 3000)
+            return
+          }
           if (!statusRes.ok || !statusJson) {
             setError(localizedNorenError(locale, statusJson?.code, prodT.quoteError))
             setPhase('form')
@@ -209,7 +220,9 @@ export function QuoteCheckoutModal({
           }
           if (statusJson.status === 'declined') {
             setDeclineCode(statusJson.code ?? null)
-            setPhase('declined')
+            const correctSession = (statusJson.code === 'quote_session_expired' || statusJson.code === 'quote_session_invalid') &&
+              fields.some(field => field.key === 'session' && field.type === 'credential')
+            setPhase(correctSession ? 'form' : statusJson.code === 'quote_expired' ? 'expired' : 'declined')
             return
           }
           if (statusJson.status === 'expired') {
@@ -219,6 +232,7 @@ export function QuoteCheckoutModal({
           pollTimerRef.current = setTimeout(poll, 1500)
         } catch {
           if (pollGenRef.current !== gen) return
+          if (Number.isFinite(expiresAt)) { pollTimerRef.current = setTimeout(poll, 3000); return }
           setError(localizedNorenError(locale, 'upstream_unreachable', prodT.quoteError))
           setPhase('form')
         }
@@ -259,7 +273,6 @@ export function QuoteCheckoutModal({
         },
         body: JSON.stringify({
           items: [{ skuId: item.skuId, quantity: 1, priceRequestId: quote.priceRequestId }],
-          policy,
           ...(promoPreviewState.value ? { promoCode: promoPreviewState.value.promoCode } : {}),
           ...(affiliateEnabled && referralCode.trim() ? { referralCode: referralCode.trim().toUpperCase() } : {}),
           ...(email.trim() ? { email: email.trim() } : {}),
@@ -313,18 +326,26 @@ export function QuoteCheckoutModal({
       {phase === 'form' && (
         <form onSubmit={handleRequestQuote}>
           <Stack gap="md">
-            <QuoteFormFields
-              fields={fields}
-              values={inputs}
-              locale={locale}
-              onChange={(key, value) => setInputs(prev => ({ ...prev, [key]: value }))}
-              labels={{
-                stepRange: prodT.stepRange,
-                invalidStep: prodT.invalidStep,
-                toggleSecret: prodT.toggleSecret,
-                selectPlaceholder: prodT.selectPlaceholder,
-              }}
-            />
+            {fields.map(field => <div key={field.key} ref={field.key === 'session' ? sessionGroup : undefined}
+              role={sessionError && field.key === 'session' ? 'group' : undefined}
+              aria-describedby={sessionError && field.key === 'session' ? sessionErrorId : undefined}>
+              <QuoteFormFields
+                fields={[field]}
+                values={inputs}
+                locale={locale}
+                onChange={(key, value) => {
+                  setInputs(prev => ({ ...prev, [key]: value }))
+                  if (sessionError && key === 'session') setDeclineCode(null)
+                }}
+                labels={{
+                  stepRange: prodT.stepRange,
+                  invalidStep: prodT.invalidStep,
+                  toggleSecret: prodT.toggleSecret,
+                  selectPlaceholder: prodT.selectPlaceholder,
+                }}
+              />
+              {sessionError && field.key === 'session' && <Text id={sessionErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, prodT.quoteDeclined)}</Text>}
+            </div>)}
 
             {hasCredentials && (
               <Alert color="gray" variant="light">
@@ -368,10 +389,10 @@ export function QuoteCheckoutModal({
               : prodT.quoteExpired}
           </Alert>
           <Group justify="flex-end" gap="xs">
-            <Button variant="default" onClick={onClose}>{norenMessages[locale].account.cancel}</Button>
-            <Button leftSection={<RefreshCw size={15} aria-hidden />} onClick={resetToForm}>
+            <Button variant={blockedQuote ? 'filled' : 'default'} onClick={onClose}>{blockedQuote ? norenMessages[locale].errors.quote_back_to_product : norenMessages[locale].account.cancel}</Button>
+            {!blockedQuote && <Button leftSection={<RefreshCw size={15} aria-hidden />} onClick={resetToForm}>
               {prodT.reQuote}
-            </Button>
+            </Button>}
           </Group>
         </Stack>
       )}
@@ -415,17 +436,6 @@ export function QuoteCheckoutModal({
               if (!val.trim()) clearSavedPromo()
               setError(null)
             }}
-          />
-
-          <NativeSelect
-            label={cartT.shortagePolicyLabel}
-            value={policy}
-            disabled={isBusy}
-            onChange={e => setPolicy(e.currentTarget.value === 'REFUND' ? 'REFUND' : 'WAIT')}
-            data={[
-              { value: 'WAIT', label: cartT.policyWait },
-              { value: 'REFUND', label: cartT.policyRefund },
-            ]}
           />
 
           <TextInput

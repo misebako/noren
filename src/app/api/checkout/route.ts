@@ -75,7 +75,6 @@ export async function POST(request: Request) {
     items: body.items,
     email: body.email,
     buyerToken: buyerToken ?? undefined,
-    policy: body.policy,
     promoCode: body.promoCode,
     referralCode: catalogRes.catalog.store.affiliateEnabled && resolvedReferral ? resolvedReferral : undefined,
     locale,

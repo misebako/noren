@@ -227,9 +227,6 @@ export interface NorenMessages {
     checkout: string
     checkoutBusy: string
     maxStockHint: (max: number) => string
-    shortagePolicyLabel: string
-    policyRefund: string
-    policyWait: string
     promoCodeLabel: string
     promoPlaceholder: string
     applyPromo: string

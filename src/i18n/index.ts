@@ -14,6 +14,6 @@ export const norenMessages: Record<ResellerLocale, NorenMessages> = {
 }
 
 export function localizedNorenError(locale: ResellerLocale, code: string | undefined | null, fallback: string): string {
-  if (!code) return fallback
+  if (!code || !Object.hasOwn(norenMessages[locale].errors, code)) return fallback
   return norenMessages[locale].errors[code] ?? fallback
 }

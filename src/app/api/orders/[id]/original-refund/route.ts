@@ -25,7 +25,10 @@ async function handle(request: Request, context: { params: Promise<{ id: string 
   try {
     const result = await fetch(`${config.upstreamOrigin}/api/v1/reseller-edge/orders/${id}/original-refund`, { method: request.method, body,
       headers: { authorization: `Bearer ${config.apiKey}`, 'x-reseller-buyer-token': token, 'content-type': 'application/json' },
-      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000) })
+      redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
+    if (result.status >= 300 && result.status < 400) {
+      return Response.json({ code: 'upstream_unreachable' }, { status: 502 })
+    }
     return new Response(result.body, { status: result.status, headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' } })
   } catch { return Response.json({ code: 'upstream_unreachable' }, { status: 502 }) }
 }

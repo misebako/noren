@@ -90,6 +90,8 @@ export function OrderDetailClient({
   }, [orderId, locale, router])
 
   const order = detailState?.order
+  const sessionRenewal = order?.needsInput?.fieldKey === 'session' && ['chatgpt_session_invalid', 'chatgpt_account_mismatch'].includes(order.needsInput.reason ?? '')
+  const openOrder = order?.status === 'PENDING' || order?.status === 'WAITING'
   useEffect(() => {
     if (order) {
       rememberRecentOrders([order])
@@ -271,9 +273,10 @@ export function OrderDetailClient({
         </Stack>
       ) : order && detailState ? (
         <Stack gap="md">
-          {shouldPoll && (
-            <Alert variant="light" icon={<Loader size={15} />}>
-              {t.pollingLiveLabel}
+          {shouldPoll && !order.needsInput && (
+            <Alert variant="light" role="status" icon={<Loader size={15} />}>
+              {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? norenMessages[locale].errors.refund_code_pending
+                : openOrder && order.external ? norenMessages[locale].errors.supplier_processing : t.pollingLiveLabel}
             </Alert>
           )}
 
@@ -291,16 +294,17 @@ export function OrderDetailClient({
 
           {isAwaitingInput(order) && order.needsInput && (
             <NeedsInputForm
-              needsInput={order.needsInput}
+              needsInput={{ ...order.needsInput, reason: null, hint: sessionRenewal
+                ? norenMessages[locale].errors[order.needsInput.reason === 'chatgpt_account_mismatch' ? 'session_account_mismatch' : 'session_replace'] : order.needsInput.hint }}
               value={credentialValue}
               onChange={setCredentialValue}
               onSubmit={handleSubmitCredential}
               busy={credentialBusy}
               labels={{
                 title: t.needsInputTitle,
-                label: t.needsInputLabel,
+                label: sessionRenewal ? 'ChatGPT Session' : t.needsInputLabel,
                 note: t.needsInputNote,
-                submit: t.needsInputSubmit,
+                submit: sessionRenewal ? norenMessages[locale].errors.session_update : t.needsInputSubmit,
                 toggleSecret: prodT.toggleSecret,
               }}
             />
@@ -345,7 +349,7 @@ export function OrderDetailClient({
                     </Button>
                   )}
                 </CopyButton>
-                <Button
+                {!openOrder && order.refundState !== 'REQUESTED' && order.reason !== 'SUPPLIER_PRICE_CHANGED' && <Button
                   component={Link}
                   href={`/products/${encodeURIComponent(order.skuId)}`}
                   size="compact-xs"
@@ -353,7 +357,7 @@ export function OrderDetailClient({
                   leftSection={<ShoppingCart size={12} aria-hidden />}
                 >
                   {t.buyAgain}
-                </Button>
+                </Button>}
               </Group>
 
               <DataList withDivider>
@@ -367,12 +371,12 @@ export function OrderDetailClient({
 
               {order.refundState === 'DECLINED' && (
                 <Alert color="gray" variant="light" mt="xs">
-                  {t.refundDeclinedNotice}
+                  {order.reason === 'REFUND_CODE_CONSUMED' ? norenMessages[locale].errors.refund_code_consumed : t.refundDeclinedNotice}
                 </Alert>
               )}
               <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={refreshOrder} />
 
-              {order.reason && (
+              {order.reason && order.reason !== 'REFUND_CODE_CONSUMED' && (
                 order.reason === 'SUPPLIER_PRICE_CHANGED' ? (
                   <Alert color="gray" variant="light" mt="xs">
                     <Stack gap="xs">

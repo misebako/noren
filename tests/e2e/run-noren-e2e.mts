@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright'
 import { database } from '../../../misebako/src/core/db'
+import { claimPrice, finishPrice } from '../../../misebako/src/modules/pricing/server/input-prices'
 import { readEnvelope } from '../../../misebako/tests/fixtures/fixtures'
 
 const MAIN = process.env.NOREN_E2E_MAIN_URL!
@@ -42,6 +43,32 @@ async function assertNoUiDefects(page: Page, label: string, checkWhiteLabel = tr
   }
 }
 
+async function checkQuoteFeedback(page: Page) {
+  const db = database()
+  await page.goto(`${NOREN}/products/session-quote?qty=1&locale=zh-CN`)
+  const dialog = page.getByRole('dialog'), session = dialog.getByLabel('ChatGPT Session')
+  await dialog.getByLabel('Plan').fill('keep')
+  for (const code of ['quote_session_expired', 'quote_blocked_region'] as const) {
+    await session.fill('private-session-fixture')
+    const created = page.waitForResponse(response => response.url().endsWith('/api/price-requests') && response.status() === 202)
+    await dialog.getByRole('button', { name: '获取实时报价' }).click()
+    const { id } = await (await created).json()
+    const job = (await db.$transaction(tx => claimPrice(tx, 'feedback-test'))).job!
+    assert.equal(job.id, id)
+    await db.$transaction(tx => finishPrice(tx, 'feedback-test', id, { lease: job.lease, outcome: 'declined', code }))
+    if (code === 'quote_session_expired') {
+      await dialog.getByRole('alert').filter({ hasText: 'Session 已过期' }).waitFor()
+      assert.equal(await session.inputValue(), '')
+      assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
+      assert.ok(await session.evaluate(field => field === document.activeElement))
+    }
+  }
+  await dialog.getByText('该账号所在地区不支持此商品，请选择其他商品。').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: '重新报价' }).count(), 0)
+  await dialog.getByRole('button', { name: '返回商品' }).click()
+  console.log('[PASS] Noren quote feedback preserves non-secret inputs and only offers actionable recovery')
+}
+
 async function main() {
   const db = database()
   const browser = await chromium.launch({ headless: true })
@@ -70,6 +97,13 @@ async function main() {
         consoleErrors.push(t)
       }
     })
+
+    await checkQuoteFeedback(page)
+    if (process.env.NOREN_E2E_CASE === 'quote-feedback') {
+      assert.deepEqual(pageErrors, [])
+      assert.deepEqual(consoleErrors, [])
+      return
+    }
 
     // 2. Audit all Noren routes at 1280px & 320px + Light & Dark mode Hero visibility
     for (const route of ['/', '/products', '/products/studio-pass', '/products/manual-svc', '/cart', '/orders', '/account', '/help', '/help/getting-started', '/about', '/privacy']) {
@@ -257,6 +291,9 @@ async function main() {
     await page.getByRole('link', { name: newTitle, exact: true }).waitFor()
     const receipt = await page.request.get(`${NOREN}/api/orders/${deliveredId}?locale=zh-CN`)
     assert.equal((await receipt.json()).order.title, newTitle)
+    const refundStatus = await page.request.get(`${NOREN}/api/orders/${deliveredId}/original-refund`)
+    assert.equal(refundStatus.status(), 200)
+    assert.deepEqual(await refundStatus.json(), { details: null })
     await page.goto(`${NOREN}/orders`, { waitUntil: 'load' })
     await page.waitForTimeout(600)
     assert.ok((await page.locator('main').innerText()).includes('Studio Pass'), 'Noren /orders must display delivered order')
