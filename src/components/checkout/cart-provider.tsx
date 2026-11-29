@@ -17,30 +17,7 @@ import {
   type CartLine,
 } from '@/shared/cart-codec'
 import { savePromo } from '@/shared/promo-storage'
-
-const PENDING_CHECKOUT_STORAGE_KEY = 'noren:pending-checkout-skus'
-
-export function savePendingCheckoutSkus(skuIds: string[]): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.sessionStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, JSON.stringify(skuIds))
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function consumePendingCheckoutSkus(): string[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = window.sessionStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY)
-    if (!raw) return []
-    window.sessionStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY)
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
+import { subtractPurchasedLines } from '@/shared/cart-checkout'
 
 function readLocalCartClient(): CartLine[] {
   if (typeof window === 'undefined') return []
@@ -73,7 +50,7 @@ interface CartContextValue {
   add: (skuId: string, quantity: number, maxPerItem?: number) => { added: number; reason?: 'full' | 'limit' }
   setQuantity: (skuId: string, quantity: number, maxPerItem?: number) => void
   remove: (skuId: string) => void
-  removeMany: (skuIds: string[]) => void
+  subtractPurchased: (purchased: CartLine[]) => void
   clear: () => void
   refreshConfigured: () => Promise<void>
   addConfigured: (priceRequestId: string, replacePriceRequestId?: string) => Promise<{ ok: boolean; code?: string }>
@@ -166,14 +143,8 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     update(readCurrentLines().filter(line => line.skuId !== skuId))
   }, [readCurrentLines, update])
 
-  const removeMany = useCallback((skuIds: string[]) => {
-    if (skuIds.length === 0) return
-    const target = new Set(skuIds)
-    const source = readCurrentLines()
-    const filtered = source.filter(line => !target.has(line.skuId))
-    if (filtered.length !== source.length) {
-      update(filtered)
-    }
+  const subtractPurchased = useCallback((purchased: CartLine[]) => {
+    if (purchased.length) update(subtractPurchasedLines(readCurrentLines(), purchased))
   }, [readCurrentLines, update])
 
   const clear = useCallback(() => {
@@ -251,7 +222,7 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     add,
     setQuantity,
     remove,
-    removeMany,
+    subtractPurchased,
     clear,
     refreshConfigured,
     addConfigured,
@@ -265,7 +236,7 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     add,
     setQuantity,
     remove,
-    removeMany,
+    subtractPurchased,
     clear,
     refreshConfigured,
     addConfigured,
@@ -287,7 +258,7 @@ export function useCart(): CartContextValue {
       add: () => ({ added: 0 }),
       setQuantity: () => undefined,
       remove: () => undefined,
-      removeMany: () => undefined,
+      subtractPurchased: () => undefined,
       clear: () => undefined,
       refreshConfigured: async () => undefined,
       addConfigured: async () => ({ ok: false }),

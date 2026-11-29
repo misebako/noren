@@ -33,8 +33,8 @@ export function itemDisplayName(item: Pick<ResellerCatalogItem, 'productName' | 
   return item.productName ?? item.skuTitle ?? item.title
 }
 
-export function itemVariantTitle(item: Pick<ResellerCatalogItem, 'optionKey' | 'skuTitle' | 'title'>): string {
-  return item.optionKey ?? item.skuTitle ?? item.title
+export function itemVariantTitle(item: Pick<ResellerCatalogItem, 'skuTitle' | 'title'>): string {
+  return item.skuTitle?.trim() || item.title
 }
 
 export function itemImages(item: Pick<ResellerCatalogItem, 'images'>): ResellerProductImage[] {
@@ -58,6 +58,18 @@ export function isAvailableForOrder(
   item: Pick<ResellerCatalogItem, 'inStock' | 'availableCount' | 'allowBackorder' | 'priceUnavailable'>,
 ): boolean {
   return isOfferAvailable(item)
+}
+
+export type StockOffer = Pick<ResellerCatalogItem,
+  'inStock' | 'availableCount' | 'allowBackorder' | 'pricingMode' | 'merchantFixedPrice' | 'priceUntil' | 'priceUnavailable' | 'fulfillmentMode'>
+
+export function stockBadgeState(item: StockOffer, nowMs: number | null) {
+  if (item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))) return 'stalePriceLabel'
+  if (!isAvailableForOrder(item)) return 'outOfStock'
+  if (item.fulfillmentMode === 'MANUAL') return 'manual'
+  if (item.availableCount !== null && item.availableCount > 0) return { remaining: item.availableCount }
+  if (item.allowBackorder) return 'backorder'
+  return 'inStock'
 }
 
 export function quantityLimit(

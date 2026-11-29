@@ -10,11 +10,11 @@ import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { norenMessages } from '@/i18n'
 import {
-  isAvailableForOrder,
-  isOfferStale,
   itemDisplayName,
   itemImages,
   productUrl,
+  stockBadgeState,
+  type StockOffer,
 } from '@/shared/catalog'
 
 export function useCatalogClock(intervalMs = 1000) {
@@ -34,46 +34,19 @@ export function StockBadge({
   locale,
   nowMs = null,
 }: {
-  item: Pick<
-    ResellerCatalogItem,
-    'inStock' | 'availableCount' | 'allowBackorder' | 'pricingMode' | 'merchantFixedPrice' | 'priceUntil' | 'priceUnavailable'
-  >
+  item: StockOffer
   locale: ResellerLocale
   nowMs?: number | null
 }) {
   const t = norenMessages[locale].storefront
-  const stale = item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))
-  if (stale) {
-    return (
-      <Badge size="sm" variant="light" color="orange">
-        {t.stalePriceLabel}
-      </Badge>
-    )
-  }
-  if (!isAvailableForOrder(item)) {
-    return (
-      <Badge size="sm" variant="light" color="gray">
-        {t.outOfStock}
-      </Badge>
-    )
-  }
-  if (item.availableCount !== null && item.availableCount > 0) {
-    return (
-      <Badge size="sm" variant="light" color="teal">
-        {t.stockRemaining(item.availableCount)}
-      </Badge>
-    )
-  }
-  if (item.allowBackorder && (item.availableCount === null || item.availableCount === 0)) {
-    return (
-      <Badge size="sm" variant="light" color="gray">
-        {t.backorder}
-      </Badge>
-    )
-  }
+  const state = stockBadgeState(item, nowMs)
+  const color = state === 'stalePriceLabel' ? 'orange'
+    : state === 'outOfStock' || state === 'backorder' || state === 'manual' ? 'gray' : 'teal'
+  const label = typeof state === 'object' ? t.stockRemaining(state.remaining)
+    : state === 'manual' ? norenMessages[locale].product.fulfillmentMode.MANUAL : t[state]
   return (
-    <Badge size="sm" variant="light" color="teal">
-      {t.inStock}
+    <Badge size="sm" variant="light" color={color}>
+      {label}
     </Badge>
   )
 }

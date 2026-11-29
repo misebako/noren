@@ -97,6 +97,7 @@ export interface NorenMessages {
     heroHighlight: string
     heroSubtitle: string
     heroBullets: Array<{ strong: string; detail: string }>
+    heroBulletsHeading: string
     heroSecondaryCta: string
     heroPanelTitle: string
     inStock: string
@@ -228,6 +229,8 @@ export interface NorenMessages {
     checkout: string
     checkoutBusy: string
     maxStockHint: (max: number) => string
+    adjustQuantity: (quantity: number) => string
+    reviewQuantities: string
     promoCodeLabel: string
     promoPlaceholder: string
     applyPromo: string

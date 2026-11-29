@@ -89,6 +89,7 @@ export const enUSMessages: NorenMessages = {
     heroTitle: 'Shop Digital Goods',
     heroHighlight: 'Verified digital goods, delivered fast',
     heroSubtitle: 'Browse digital goods, see live availability, dynamic quotes, and how each item is delivered.',
+    heroBulletsHeading: 'Store Highlights',
     heroBullets: [
       { strong: 'All Delivery Methods', detail: 'Redeem codes, direct delivery, and live-quoted offers' },
       { strong: 'Secure Checkout', detail: 'Protected payment page with instant confirmation and automatic order access' },
@@ -224,7 +225,9 @@ export const enUSMessages: NorenMessages = {
     unavailable: 'Item Unavailable',
     checkout: 'Continue to Checkout',
     checkoutBusy: 'Preparing checkout…',
-    maxStockHint: max => `Maximum ${max} in stock`,
+    maxStockHint: max => `Only ${max} available to order.`,
+    adjustQuantity: quantity => `Adjust to ${quantity}`,
+    reviewQuantities: 'Adjust the quantities above or deselect those items to continue to checkout.',
     promoCodeLabel: 'Promo Code (Optional)',
     promoPlaceholder: 'e.g. SAVE10',
     applyPromo: 'Apply',

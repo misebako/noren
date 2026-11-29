@@ -26,7 +26,7 @@ import type {
 } from '@misebako/sdk/schemas'
 import { RichContent } from '@misebako/ui/rich-text'
 import { ArrowRight, Check, CircleAlert } from 'lucide-react'
-import { CartItemBadge, savePendingCheckoutSkus, useCart } from '@/components/checkout/cart-provider'
+import { CartItemBadge, useCart } from '@/components/checkout/cart-provider'
 import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { QuoteCheckoutModal } from '@/components/checkout/quote-checkout-modal'
 import { usePromoPreview } from '@/components/checkout/use-promo-preview'
@@ -67,7 +67,7 @@ export function ProductDetails({
   replacePriceRequestId?: string | null
   initialQty?: string | null
 }) {
-  const { add, countFor } = useCart()
+  const { add, countFor, hydrated } = useCart()
   const { baseCurrency, currency, missingRate } = useDisplayPrices()
   const nowMs = useCatalogClock()
   const prodT = norenMessages[locale].product
@@ -81,6 +81,7 @@ export function ProductDetails({
   const configurable = isConfigurableItem(activeItem)
   const stale = activeItem.priceUnavailable || (nowMs !== null && isOfferStale(activeItem, nowMs))
   const available = !stale && isAvailableForOrder(activeItem)
+  const purchaseReady = hydrated && available
   const maxQty = Math.max(1, quantityLimit(activeItem))
   const parsedInitialQty = initialQty && /^(?:[1-9]\d?|100)$/.test(initialQty)
     ? Math.min(Number(initialQty), maxQty)
@@ -213,7 +214,6 @@ export function ProductDetails({
         setBusy(false)
         return
       }
-      savePendingCheckoutSkus([activeItem.skuId])
       clearSavedPromo()
       window.location.assign(payload.checkoutUrl)
     } catch {
@@ -360,7 +360,7 @@ export function ProductDetails({
                       allowDecimal={false}
                       allowNegative={false}
                       value={qty}
-                      disabled={!available}
+                      disabled={!purchaseReady}
                       w={110}
                       onChange={val => setQty(val)}
                     />
@@ -382,13 +382,13 @@ export function ProductDetails({
                 <Group grow maw={420}>
                   <Button
                     variant="default"
-                    disabled={!available || !validQty}
+                    disabled={!purchaseReady || !validQty}
                     onClick={handleAddToCart}
                   >
                     {prodT.addToCart}
                   </Button>
                   <Button
-                    disabled={!available || !validQty}
+                    disabled={!purchaseReady || !validQty}
                     onClick={() => {
                       setError(null)
                       setFixedModalOpen(true)
@@ -416,7 +416,7 @@ export function ProductDetails({
               <Stack gap="sm">
                 <Button
                   w="fit-content"
-                  disabled={!available}
+                  disabled={!purchaseReady}
                   rightSection={<ArrowRight size={16} aria-hidden />}
                   onClick={() => setQuoteModalOpen(true)}
                 >
@@ -558,6 +558,7 @@ export function ProductDetails({
 
       {configurable && (
         <QuoteCheckoutModal
+          key={activeItem.skuId}
           opened={quoteModalOpen}
           onClose={() => setQuoteModalOpen(false)}
           onAddedToCart={() => setCartNotice({ color: 'teal', text: prodT.addedToCart })}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import { database } from '../../../misebako/src/core/db'
 import { claimPrice, finishPrice } from '../../../misebako/src/modules/pricing/server/input-prices'
 import { readEnvelope } from '../../../misebako/tests/fixtures/fixtures'
@@ -76,6 +76,17 @@ async function checkQuoteFeedback(page: Page) {
   await page.goto(`${NOREN}/products/session-quote?qty=1&locale=zh-CN`)
   const dialog = page.getByRole('dialog'), session = dialog.getByLabel('ChatGPT Session')
   await dialog.getByLabel('Plan').fill('keep')
+  assert.equal(await session.evaluate(field => field.tagName), 'TEXTAREA')
+  for (const dismiss of ['Escape', 'Close', 'Backdrop']) {
+    await session.fill('unsubmitted-test-credential')
+    if (dismiss === 'Escape') await session.press('Escape')
+    else if (dismiss === 'Close') await dialog.getByRole('button', { name: '关闭对话框', exact: true }).click()
+    else await page.mouse.click(4, 4)
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '填写参数并获取报价', exact: true }).click()
+    assert.equal(await session.inputValue(), '')
+    assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
+  }
   for (const code of ['quote_session_expired', 'quote_blocked_region'] as const) {
     await session.fill('private-session-fixture')
     const created = page.waitForResponse(response => response.url().endsWith('/api/price-requests') && response.status() === 202)
@@ -95,6 +106,96 @@ async function checkQuoteFeedback(page: Page) {
   assert.equal(await dialog.getByRole('button', { name: '重新报价' }).count(), 0)
   await dialog.getByRole('button', { name: '返回商品' }).click()
   console.log('[PASS] Noren quote feedback preserves non-secret inputs and only offers actionable recovery')
+}
+
+async function checkCartCheckout(browser: Browser) {
+  const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' })
+  try {
+    await context.addCookies([{ name: 'noren_locale', value: 'en-US', url: NOREN }])
+    let cartCheckoutId = ''
+    const requests: { items: { skuId: string; quantity: number }[]; cartCheckoutId?: string }[] = []
+    await context.route('**/api/checkout', async route => {
+      const body = route.request().postDataJSON()
+      requests.push(body)
+      if (body.cartCheckoutId) cartCheckoutId = body.cartCheckoutId
+      await route.fulfill({ json: { checkoutUrl: body.cartCheckoutId
+        ? `${NOREN}/products/studio-pass`
+        : `${NOREN}/orders?grant=test-direct-return` } })
+    })
+    await context.route('**/api/auth/exchange', route => route.fulfill({ json: { authenticated: true } }))
+    const beforeHydration = await browser.newPage({ locale: 'en-US', javaScriptEnabled: false })
+    try {
+      await beforeHydration.goto(`${NOREN}/products/studio-pass?locale=en-US`)
+      await beforeHydration.getByRole('heading', { name: 'Studio Pass', exact: true }).waitFor()
+      assert.equal(await beforeHydration.getByLabel('Quantity', { exact: true }).isDisabled(), true)
+      for (const name of ['Add to Cart', 'Buy Now']) {
+        assert.equal(await beforeHydration.getByRole('button', { name, exact: true }).isDisabled(), true)
+      }
+    } finally {
+      await beforeHydration.close()
+    }
+    const page = await context.newPage()
+    const pageErrors: string[] = []
+    page.on('pageerror', error => pageErrors.push(error.message))
+    await page.goto(`${NOREN}/products/manual-svc`)
+    await page.getByText('Manual Delivery', { exact: true }).waitFor()
+    await page.goto(`${NOREN}/products/studio-pass`)
+    const stockText = await page.getByText(/^\d+ in stock$/i).innerText()
+    const stock = Number.parseInt(stockText)
+    assert.ok(stock >= 2 && stock < 5)
+    await page.evaluate(() => localStorage.setItem('noren.cart', JSON.stringify([{ skuId: 'studio-pass', quantity: 5 }])))
+    await page.goto(`${NOREN}/cart`)
+    const quantity = page.getByLabel('Quantity for Studio Pass')
+    const checkout = page.getByRole('button', { name: 'Continue to Checkout' })
+    await page.getByText('5 items').waitFor()
+    assert.equal(await quantity.inputValue(), '5')
+    assert.equal(await checkout.isDisabled(), true)
+    assert.equal(await page.locator('aside').getByText(/108\.00|72\.00|180\.00/).count(), 0)
+    await page.getByRole('button', { name: `Adjust to ${stock}`, exact: true }).click()
+    await page.getByText(`${stock} items`).waitFor()
+    await page.locator('aside').getByText(new RegExp(`${stock * 36}\\.00`)).first().waitFor()
+    assert.equal(await quantity.inputValue(), String(stock))
+    assert.equal(await checkout.isEnabled(), true)
+
+    await page.goto(`${NOREN}/products/studio-pass`)
+    await page.getByRole('button', { name: 'Buy Now' }).click()
+    const directDialog = page.getByRole('dialog', { name: 'Studio Pass', exact: true })
+    await directDialog.waitFor()
+    await directDialog.getByText('Studio Pass × 1', { exact: true }).waitFor()
+    await directDialog.getByRole('button', { name: 'Continue to Checkout' }).click()
+    await page.waitForURL(url => url.pathname === '/orders' && !url.search)
+    assert.equal(requests[0].cartCheckoutId, undefined)
+    assert.deepEqual(requests[0].items, [{ skuId: 'studio-pass', quantity: 1 }])
+    await page.goto(`${NOREN}/cart`)
+    await page.getByText(`${stock} items`).waitFor()
+    assert.equal(await quantity.inputValue(), String(stock))
+
+    await quantity.fill('1')
+    await page.getByText('1 item', { exact: true }).waitFor()
+    await checkout.click()
+    await page.waitForURL(url => url.pathname === '/products/studio-pass')
+    assert.ok(cartCheckoutId)
+    assert.deepEqual(requests[1].items, [{ skuId: 'studio-pass', quantity: 1 }])
+    await page.getByText('1 in cart', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Add to Cart' }).click()
+    await page.getByText('Added to cart', { exact: true }).waitFor()
+    await page.goto(`${NOREN}/orders?grant=test-unrelated-sign-in`)
+    await page.waitForURL(url => url.pathname === '/orders' && !url.search)
+    await page.goto(`${NOREN}/cart`)
+    await page.getByText('2 items', { exact: true }).waitFor()
+    const completed = `${NOREN}/orders?cartCheckoutId=${cartCheckoutId}`
+    await page.goto(completed)
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('noren.cart')!)[0].quantity === 1)
+    await page.goto(completed)
+    await page.getByRole('link', { name: 'Cart (1)', exact: true }).waitFor()
+    await page.goto(`${NOREN}/cart`)
+    await page.getByText('1 item', { exact: true }).waitFor()
+    assert.equal(await quantity.inputValue(), '1')
+    assert.deepEqual(pageErrors, [])
+  } finally {
+    await context.close()
+  }
+  console.log('[PASS] Noren stock adjustments, human-readable offer labels and scoped cart returns (mocked checkout and exchange)')
 }
 
 async function main() {
@@ -127,8 +228,10 @@ async function main() {
     })
 
     const selectedCase = process.env.NOREN_E2E_CASE
-    if (selectedCase !== 'quote-feedback') await checkNavigationProgress(page)
-    if (selectedCase !== 'navigation-progress') await checkQuoteFeedback(page)
+    if (!selectedCase || selectedCase === 'cart-checkout') await checkCartCheckout(browser)
+    if (selectedCase === 'cart-checkout') return
+    if (selectedCase !== 'quote-feedback' && selectedCase !== 'storefront-layout') await checkNavigationProgress(page)
+    if (selectedCase !== 'navigation-progress' && selectedCase !== 'storefront-layout') await checkQuoteFeedback(page)
     if (selectedCase === 'quote-feedback' || selectedCase === 'navigation-progress') {
       assert.deepEqual(pageErrors, [])
       assert.deepEqual(consoleErrors, [])
@@ -142,12 +245,34 @@ async function main() {
       assert.equal(res?.status(), 200, `Noren ${route} must return 200`)
       await page.waitForTimeout(250)
       await assertNoUiDefects(page, `Noren ${route} (1280px)`)
+      const hero = page.getByRole('region', { name: /Noren Digital/ })
+      if (route === '/') {
+        const heading = await hero.getByRole('heading', { level: 1 }).boundingBox()
+        const search = await hero.getByRole('searchbox').boundingBox()
+        assert.ok(heading && search && search.x >= heading.x + heading.width)
+        assert.equal(await hero.locator('summary').isVisible(), false)
+      }
 
       await page.setViewportSize({ width: 320, height: 720 })
       await page.waitForTimeout(150)
       await assertNoUiDefects(page, `Noren ${route} (320px)`)
+      if (route === '/') {
+        const heading = await hero.getByRole('heading', { level: 1 }).boundingBox()
+        const search = await hero.getByRole('searchbox').boundingBox()
+        const details = hero.locator('details')
+        const disclosure = await details.locator('summary').boundingBox()
+        assert.ok(heading && search && disclosure && heading.y + heading.height <= search.y && search.y + search.height <= disclosure.y)
+        assert.equal(await details.getAttribute('open'), null)
+        await details.locator('summary').press('Enter')
+        await details.getByRole('listitem').first().waitFor()
+      }
     }
     console.log('[PASS] All 11 Noren routes (incl. /help/getting-started) pass 200, white-label, zero invisible text, and 320px/1280px overflow checks')
+    if (selectedCase === 'storefront-layout') {
+      assert.deepEqual(pageErrors, [])
+      assert.deepEqual(consoleErrors, [])
+      return
+    }
 
     // 2b. Verify /help article content and /products search + category filtering
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -300,11 +425,25 @@ async function main() {
     console.log('[PASS] Noren promo floor guard (FLOORBLOCK blocked) & valid promo (NOREN10 -> $32.40) verified')
 
     // 7. Checkout -> Main Store chromeless /c/[token] -> Wallet Pay (buyer is already signed in on main store from Step 5b!) -> Worker Delivery -> Noren /orders/[id] Reveal code!
+    let checkoutMarker = ''
+    await page.route(`${NOREN}/api/checkout`, route => {
+      const body = route.request().postDataJSON()
+      checkoutMarker = body.cartCheckoutId
+      return route.continue({ postData: JSON.stringify({
+        ...body,
+        returnUrl: 'http://noren-e2e.example.test/orders?ref={orderId}&label=cart%20test&%63artCheckoutId=forged#receipt',
+      }) })
+    }, { times: 1 })
     await page.getByRole('button', { name: /Checkout/i }).click()
     await page.waitForURL(u => u.pathname.startsWith('/c/'), { timeout: 15000 })
     await assertNoUiDefects(page, 'Checkout desk /c/[token] (1280px)', true)
 
+    const walletPayment = page.waitForResponse(response =>
+      response.url().startsWith(`${MAIN}/api/v1/reseller-checkout/`) && response.request().method() === 'POST')
     await page.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).click()
+    const paymentResponse = await walletPayment
+    assert.equal(paymentResponse.status(), 200)
+    const returned = new URL((await paymentResponse.json()).returnUrl)
     let deliveredId = ''
     for (let i = 0; i < 30; i++) {
       const p = await db.purchase.findFirst({ where: { resellerId: creds.resellerStore.id }, orderBy: { createdAt: 'desc' } })
@@ -312,6 +451,11 @@ async function main() {
       await page.waitForTimeout(400)
     }
     assert.ok(deliveredId, 'Worker must auto-deliver reseller order')
+    assert.ok(checkoutMarker)
+    assert.equal(returned.searchParams.get('ref'), deliveredId)
+    assert.equal(returned.searchParams.get('label'), 'cart test')
+    assert.deepEqual(returned.searchParams.getAll('cartCheckoutId'), [checkoutMarker])
+    assert.equal(returned.hash, '#receipt')
     console.log(`[PASS] Chromeless /c/[token] wallet pay & worker fulfillment verified (${deliveredId})`)
 
     // 8. View delivered order on Noren /orders, click into /orders/[id], reveal redeem code, then sign out cleanly via UI

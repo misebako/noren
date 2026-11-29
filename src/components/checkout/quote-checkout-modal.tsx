@@ -42,7 +42,7 @@ interface QuoteCheckoutModalProps {
 
 export function QuoteCheckoutModal({
   opened,
-  onClose,
+  onClose: dismiss,
   onAddedToCart,
   item,
   locale,
@@ -98,7 +98,6 @@ export function QuoteCheckoutModal({
   useEffect(() => {
     pollGenRef.current += 1
     if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
-    setInputs({})
     setPhase('form')
     setQuote(null)
     setDeclineCode(null)
@@ -133,6 +132,13 @@ export function QuoteCheckoutModal({
   }, [])
 
   const isBusy = phase === 'polling' || addingCart || checkoutBusy
+
+  function onClose() {
+    pollGenRef.current += 1
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
+    setInputs(current => stripCredentialAnswers(fields, current) ?? {})
+    dismiss()
+  }
 
   const promoItems = useMemo(
     () => (quote ? [{ skuId: item.skuId, quantity: 1, priceRequestId: quote.priceRequestId }] : []),
@@ -312,12 +318,7 @@ export function QuoteCheckoutModal({
   return (
     <Modal
       opened={opened}
-      onClose={() => {
-        if (!addingCart && !checkoutBusy) {
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
-          onClose()
-        }
-      }}
+      onClose={() => { if (!addingCart && !checkoutBusy) onClose() }}
       title={itemDisplayName(item)}
       centered
       size="md"

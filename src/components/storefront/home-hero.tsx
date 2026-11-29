@@ -16,6 +16,7 @@ export function HomeHero({
 }) {
   const t = norenMessages[locale].storefront
   const hero = store?.hero
+  const highlights = { bullets: hero?.bullets ?? t.heroBullets, bulletsHeading: t.heroBulletsHeading }
 
   return (
     <SharedHomeHero
@@ -24,7 +25,7 @@ export function HomeHero({
       title={store?.name || t.heroTitle}
       highlight={hero?.highlight || t.heroHighlight}
       description={hero?.description || t.heroSubtitle}
-      bullets={hero?.bullets && hero.bullets.length > 0 ? hero.bullets : t.heroBullets}
+      {...highlights}
       primaryCta={t.viewAll}
       secondaryCta={t.heroSecondaryCta}
       panelTitle={t.heroPanelTitle}

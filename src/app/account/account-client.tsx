@@ -79,6 +79,7 @@ export function AccountClient({
   const ordT = norenMessages[locale].orders
   const pCopy = norenMessages[locale].phone
   const botLabels = norenMessages[locale].botCheck
+  const phoneLabels = { ...pCopy, changeNumber: pCopy.rebindButton, close: norenMessages[locale].nav.close, botCheck: botLabels }
 
   const { exchanging, exchangeError } = useGrantExchange({
     initialGrant,
@@ -480,28 +481,7 @@ export function AccountClient({
             mode={phoneModalMode ?? 'bind'}
             locale={locale}
             botCheck={resolvedBotCheck}
-            labels={{
-              modalBindTitle: pCopy.modalBindTitle,
-              modalRebindTitle: pCopy.modalRebindTitle,
-              unavailableNotice: pCopy.unavailableNotice,
-              rebindStep1Title: pCopy.rebindStep1Title,
-              rebindStep1Desc: pCopy.rebindStep1Desc,
-              oldPhoneLostHint: pCopy.oldPhoneLostHint,
-              rebindStep2Title: pCopy.rebindStep2Title,
-              rebindStep2Desc: pCopy.rebindStep2Desc,
-              callingCodeLabel: pCopy.callingCodeLabel,
-              phoneNumberLabel: pCopy.phoneNumberLabel,
-              phoneNumberPlaceholder: pCopy.phoneNumberPlaceholder,
-              codeLabel: pCopy.codeLabel,
-              sendCode: pCopy.sendCode,
-              resendIn: pCopy.resendIn,
-              verifyAndBind: pCopy.verifyAndBind,
-              verifyOldContinue: pCopy.verifyOldContinue,
-              verifyAndRebind: pCopy.verifyAndRebind,
-              codeSentHint: pCopy.codeSentHint,
-              close: norenMessages[locale].nav.close,
-              botCheck: botLabels,
-            }}
+            labels={phoneLabels}
             formatError={code => localizedNorenError(locale, code, pCopy.failedFallback)}
             onLoadConfig={() => fetchNorenJson<ResellerPhoneConfigResponse>('/api/auth/phone/config')}
             onSendCode={(input: ResellerPhoneSendInput) =>

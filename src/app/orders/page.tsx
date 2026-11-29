@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ locale?: string; grant?: string; orderId?: string }>
+  searchParams: Promise<{ locale?: string; grant?: string; orderId?: string; cartCheckoutId?: string }>
 }) {
   const sp = await searchParams
   const locale = await getServerLocale(sp.locale)
@@ -49,6 +49,7 @@ export default async function OrdersPage({
       store={store}
       initialOrders={ordersData}
       initialGrant={sp.grant ?? null}
+      cartCheckoutId={sp.cartCheckoutId ?? null}
       initialOrderId={sp.orderId ?? null}
       initialSearchOrderId={initialSearchOrderId}
     />

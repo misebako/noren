@@ -24,12 +24,11 @@ import {
 } from '@mantine/core'
 import type {
   ResellerCatalogResponse,
-  ResellerCheckoutLineInput,
   ResellerLocale,
 } from '@misebako/sdk/schemas'
 import { ProductCover } from '@misebako/ui/product-gallery'
 import { ArrowLeft, ArrowRight, Check, CircleAlert, ShoppingCart, Trash2 } from 'lucide-react'
-import { savePendingCheckoutSkus, useCart } from '@/components/checkout/cart-provider'
+import { useCart } from '@/components/checkout/cart-provider'
 import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { usePromoPreview } from '@/components/checkout/use-promo-preview'
 import { useDisplayPrices } from '@/components/layout/display-currency'
@@ -37,15 +36,14 @@ import { useBuyer } from '@/components/orders/buyer-provider'
 import { useCatalogClock } from '@/components/storefront/product-card'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { clearSavedPromo, readSavedPromo } from '@/shared/promo-storage'
+import { rememberCartCheckout } from '@/shared/cart-checkout'
+import { cartSelection, currentCartQuote, fixedCartRow } from '@/shared/cart-selection'
 import {
-  isAvailableForOrder,
   isConfigurableItem,
-  isOfferStale,
   itemDisplayName,
   itemImages,
   itemVariantTitle,
   productUrl,
-  quantityLimit,
 } from '@/shared/catalog'
 
 const PLACEHOLDER = '/images/product-placeholder.svg'
@@ -99,50 +97,17 @@ export function CartClient({
 
   const uncheckedSet = useMemo(() => new Set(unchecked), [unchecked])
 
-  const selectableFixedLines = useMemo(
-    () => lines.filter(l => {
-      const item = itemMap.get(l.skuId)
-      if (!item || isConfigurableItem(item) || item.retailUnitMinor === null) return false
-      const stale = item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))
-      return !stale && isAvailableForOrder(item)
-    }),
+  const fixedRows = useMemo(
+    () => lines.map(line => fixedCartRow(line, itemMap.get(line.skuId), nowMs)),
     [lines, itemMap, nowMs],
   )
-
-  const selectableConfiguredItems = useMemo(
-    () => configuredItems.filter(ci => {
-      if (!ci.available) return false
-      if (nowMs !== null && Date.parse(ci.expiresAt) <= nowMs) return false
-      return true
-    }),
-    [configuredItems, nowMs],
+  const selection = useMemo(
+    () => cartSelection(fixedRows, configuredItems, uncheckedSet, nowMs),
+    [fixedRows, configuredItems, uncheckedSet, nowMs],
   )
-
-  const selectedValidFixed = useMemo(
-    () => selectableFixedLines.filter(l => !uncheckedSet.has(`s:${l.skuId}`)),
-    [selectableFixedLines, uncheckedSet],
-  )
-  const selectedValidConfigured = useMemo(
-    () => selectableConfiguredItems.filter(ci => !uncheckedSet.has(`q:${ci.priceRequestId}`)),
-    [selectableConfiguredItems, uncheckedSet],
-  )
-
-  const totalSelectableCount = selectableFixedLines.length + selectableConfiguredItems.length
-  const totalSelectedCount = selectedValidFixed.length + selectedValidConfigured.length
+  const { items: selectedCheckoutItems, subtotal: subtotalMinor, totalUnits, selectedCount: totalSelectedCount } = selection
+  const totalSelectableCount = selection.selectableKeys.length
   const allSelected = totalSelectableCount > 0 && totalSelectedCount === totalSelectableCount
-
-  const selectedCheckoutItems: ResellerCheckoutLineInput[] = useMemo(() => {
-    const out: ResellerCheckoutLineInput[] = []
-    for (const ci of selectedValidConfigured) {
-      out.push({ skuId: ci.skuId, quantity: 1, priceRequestId: ci.priceRequestId })
-    }
-    for (const line of selectedValidFixed) {
-      const item = itemMap.get(line.skuId)!
-      const maxQty = Math.max(1, quantityLimit(item))
-      out.push({ skuId: line.skuId, quantity: Math.min(line.quantity, maxQty) })
-    }
-    return out
-  }, [selectedValidConfigured, selectedValidFixed, itemMap])
 
   const promoPreviewState = usePromoPreview({
     items: selectedCheckoutItems,
@@ -151,35 +116,8 @@ export function CartClient({
     enabled: selectedCheckoutItems.length > 0,
   })
 
-  const subtotalMinor = useMemo(() => {
-    let sum = 0n
-    for (const ci of selectedValidConfigured) {
-      sum += BigInt(ci.total)
-    }
-    for (const line of selectedValidFixed) {
-      const item = itemMap.get(line.skuId)
-      if (item && item.retailUnitMinor !== null) {
-        const maxQty = Math.max(1, quantityLimit(item))
-        sum += BigInt(item.retailUnitMinor) * BigInt(Math.min(line.quantity, maxQty))
-      }
-    }
-    return sum
-  }, [selectedValidConfigured, selectedValidFixed, itemMap])
-
-  const totalUnits = useMemo(
-    () => selectedValidConfigured.length + selectedValidFixed.reduce((sum, l) => sum + l.quantity, 0),
-    [selectedValidConfigured.length, selectedValidFixed],
-  )
-
   function toggleAll(checked: boolean) {
-    if (checked) {
-      setUnchecked([])
-    } else {
-      setUnchecked([
-        ...selectableConfiguredItems.map(ci => `q:${ci.priceRequestId}`),
-        ...selectableFixedLines.map(l => `s:${l.skuId}`),
-      ])
-    }
+    setUnchecked(checked ? [] : selection.selectableKeys)
   }
 
   function toggleKey(key: string, checked: boolean) {
@@ -204,7 +142,7 @@ export function CartClient({
 
   async function handleCheckout(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || subtotalMinor === null) return
     if (selectedCheckoutItems.length === 0) {
       setError(localizedNorenError(locale, 'cart_empty', t.unavailable))
       return
@@ -213,14 +151,16 @@ export function CartClient({
     setError(null)
 
     try {
+      const cartCheckoutId = crypto.randomUUID()
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': cartCheckoutId,
         },
         body: JSON.stringify({
           items: selectedCheckoutItems,
+          cartCheckoutId,
           ...(promoPreviewState.value ? { promoCode: promoPreviewState.value.promoCode } : {}),
           ...(catalog.store.affiliateEnabled && referralCode.trim()
             ? { referralCode: referralCode.trim().toUpperCase() }
@@ -236,7 +176,7 @@ export function CartClient({
         setBusy(false)
         return
       }
-      savePendingCheckoutSkus(selectedValidFixed.map(l => l.skuId))
+      rememberCartCheckout(cartCheckoutId, selectedCheckoutItems)
       clearSavedPromo()
       window.location.assign(payload.checkoutUrl)
     } catch {
@@ -309,7 +249,7 @@ export function CartClient({
               <Box component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
                 {configuredItems.map((ci, index) => {
                   const key = `q:${ci.priceRequestId}`
-                  const expired = !ci.available || (nowMs !== null && Date.parse(ci.expiresAt) <= nowMs)
+                  const expired = !currentCartQuote(ci, nowMs)
                   const catalogItem = itemMap.get(ci.skuId)
                   const imgs = catalogItem ? itemImages(catalogItem) : []
                   const href = catalogItem ? productUrl(catalogItem) : `/products/${encodeURIComponent(ci.skuId)}`
@@ -397,24 +337,17 @@ export function CartClient({
                   )
                 })}
 
-                {lines.map((line, index) => {
+                {fixedRows.map(({ line, item, stale, maxQty, overLimit, subtotal }, index) => {
                   const key = `s:${line.skuId}`
                   const listIndex = configuredItems.length + index
-                  const item = itemMap.get(line.skuId)
-                  const stale = item ? (item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))) : true
-                  const available = Boolean(item && !isConfigurableItem(item) && item.retailUnitMinor !== null && !stale && isAvailableForOrder(item))
-                  const maxQty = item ? quantityLimit(item) : 0
-                  const effectiveQty = item ? Math.min(line.quantity, Math.max(1, maxQty)) : line.quantity
+                  const available = maxQty > 0
+                  const stockHintId = `cart-stock-${index}`
                   const imgs = item ? itemImages(item) : []
                   const displayName = item ? itemDisplayName(item) : t.unavailable
                   const variantName = item ? itemVariantTitle(item) : null
                   const rowTitle = item && item.productName && variantName && variantName.trim().toLowerCase() !== item.productName.trim().toLowerCase()
                     ? `${item.productName} - ${variantName}`
                     : displayName
-                  const lineSubtotal = item && item.retailUnitMinor !== null
-                    ? (BigInt(item.retailUnitMinor) * BigInt(effectiveQty)).toString()
-                    : null
-
                   return (
                     <li key={key}>
                       {listIndex > 0 && <Divider />}
@@ -437,8 +370,8 @@ export function CartClient({
                             ) : (
                               <Text fw={600} c="red">{rowTitle}</Text>
                             )}
-                            {lineSubtotal !== null ? (
-                              <OfferPriceText minor={lineSubtotal} size="md" fw={700} align="flex-end" />
+                            {subtotal !== null ? (
+                              <OfferPriceText minor={subtotal.toString()} size="md" fw={700} align="flex-end" />
                             ) : (
                               <Text size="sm" c="dimmed">—</Text>
                             )}
@@ -446,13 +379,17 @@ export function CartClient({
                           {item && stale && (
                             <Text size="sm" c="orange">{storeT.stalePriceLabel}</Text>
                           )}
-                          {item && maxQty > 0 && line.quantity > maxQty && (
-                            <Text size="sm" c="red">{t.maxStockHint(maxQty)}</Text>
+                          {item && !stale && !available && (
+                            <Text size="sm" c="dimmed">{isConfigurableItem(item) || item.retailUnitMinor === null ? t.unavailable : storeT.outOfStock}</Text>
+                          )}
+                          {overLimit && (
+                            <Text size="sm" c="red" id={stockHintId}>{t.maxStockHint(maxQty)}</Text>
                           )}
                           <Group gap="xs">
                             <NumberInput
                               min={1}
                               max={Math.max(1, maxQty)}
+                              clampBehavior="none"
                               value={line.quantity}
                               disabled={!available || busy}
                               w={96}
@@ -460,13 +397,20 @@ export function CartClient({
                               allowDecimal={false}
                               allowNegative={false}
                               aria-label={t.quantityAria(rowTitle)}
+                              aria-invalid={overLimit || undefined}
+                              aria-describedby={overLimit ? stockHintId : undefined}
                               onChange={val => {
                                 const num = typeof val === 'number' ? val : Number(val)
-                                if (Number.isFinite(num) && num >= 1) {
-                                  setQuantity(line.skuId, num, Math.max(1, maxQty))
+                                if (Number.isSafeInteger(num) && num >= 1) {
+                                  setQuantity(line.skuId, num)
                                 }
                               }}
                             />
+                            {overLimit && (
+                              <Button size="xs" variant="light" disabled={busy} onClick={() => setQuantity(line.skuId, maxQty)}>
+                                {t.adjustQuantity(maxQty)}
+                              </Button>
+                            )}
                             <ActionIcon
                               size="input-sm"
                               variant="subtle"
@@ -513,7 +457,9 @@ export function CartClient({
 
                 <Divider />
 
-                <NorenCheckoutAmounts
+                {effectiveTotalMinor === null ? (
+                  <Alert color="orange" variant="light" role="status">{t.reviewQuantities}</Alert>
+                ) : <NorenCheckoutAmounts
                   calculator
                   total={effectiveTotalMinor}
                   currency={baseCurrency}
@@ -521,7 +467,7 @@ export function CartClient({
                   discount={promoPreviewState.value
                     ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
                     : undefined}
-                />
+                />}
 
                 <TextInput
                   label={t.promoCodeLabel}

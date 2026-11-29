@@ -89,6 +89,7 @@ export const zhCNMessages: NorenMessages = {
     heroTitle: '即选即购',
     heroHighlight: '安全结账与透明交付',
     heroSubtitle: '浏览数字商品，查看实时库存、规格价格与直接交付或兑换码交付方式。',
+    heroBulletsHeading: '商店亮点',
     heroBullets: [
       { strong: '全品类支持', detail: '支持现货兑换码、实时报价与直接交付商品' },
       { strong: '安全便捷结账', detail: '支付完成后自动跳转订单页，全流程实时追踪交付进度' },
@@ -224,7 +225,9 @@ export const zhCNMessages: NorenMessages = {
     unavailable: '商品已下架',
     checkout: '前往结账',
     checkoutBusy: '正在前往结账…',
-    maxStockHint: max => `当前库存最多支持 ${max} 件`,
+    maxStockHint: max => `目前最多可购买 ${max} 件。`,
+    adjustQuantity: quantity => `调整为 ${quantity} 件`,
+    reviewQuantities: '请调整超出可购数量的商品，或取消勾选这些商品后再结账。',
     promoCodeLabel: '优惠码（选填）',
     promoPlaceholder: '例如 SAVE10',
     applyPromo: '应用',

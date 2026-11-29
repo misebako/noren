@@ -2,25 +2,28 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { consumePendingCheckoutSkus, useCart } from '@/components/checkout/cart-provider'
+import { useCart } from '@/components/checkout/cart-provider'
 import { useBuyer } from '@/components/orders/buyer-provider'
+import { consumeCartCheckout } from '@/shared/cart-checkout'
 
 export function useGrantExchange({
   initialGrant,
+  cartCheckoutId = null,
   errorFallback,
   replacePath,
 }: {
   initialGrant: string | null
+  cartCheckoutId?: string | null
   errorFallback: string
   replacePath: string
 }) {
   const router = useRouter()
-  const { removeMany, refreshConfigured } = useCart()
+  const { subtractPurchased, refreshConfigured } = useCart()
   const { refresh: refreshBuyer, broadcastAuth } = useBuyer()
   const exchangedRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
-  const latestRef = useRef({ errorFallback, replacePath, removeMany, refreshConfigured, refreshBuyer, broadcastAuth, router })
-  latestRef.current = { errorFallback, replacePath, removeMany, refreshConfigured, refreshBuyer, broadcastAuth, router }
+  const latestRef = useRef({ errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, router })
+  latestRef.current = { errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, router }
   const [exchanging, setExchanging] = useState(Boolean(initialGrant))
   const [exchangeError, setExchangeError] = useState<string | null>(null)
 
@@ -32,7 +35,14 @@ export function useGrantExchange({
   }, [])
 
   useEffect(() => {
+    function settleCart() {
+      const purchased = consumeCartCheckout(cartCheckoutId)
+      if (purchased === null) return false
+      latestRef.current.subtractPurchased(purchased)
+      return true
+    }
     if (!initialGrant) {
+      if (settleCart()) void latestRef.current.refreshConfigured()
       setExchanging(false)
       return
     }
@@ -44,7 +54,6 @@ export function useGrantExchange({
       const {
         errorFallback: fallback,
         replacePath: targetPath,
-        removeMany: removeCartSkus,
         refreshConfigured: reloadConfigured,
         refreshBuyer: reloadBuyer,
         broadcastAuth: emitAuth,
@@ -63,8 +72,7 @@ export function useGrantExchange({
           }
           return
         }
-        const pending = consumePendingCheckoutSkus()
-        if (pending.length > 0) removeCartSkus(pending)
+        settleCart()
         await Promise.all([reloadConfigured(), reloadBuyer()])
         emitAuth('signin')
 
@@ -84,7 +92,7 @@ export function useGrantExchange({
         }
       }
     })()
-  }, [initialGrant])
+  }, [initialGrant, cartCheckoutId])
 
   return { exchanging, exchangeError }
 }

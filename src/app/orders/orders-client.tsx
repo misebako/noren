@@ -44,6 +44,7 @@ export function OrdersClient({
   store,
   initialOrders,
   initialGrant,
+  cartCheckoutId,
   initialOrderId,
   initialSearchOrderId,
 }: {
@@ -51,6 +52,7 @@ export function OrdersClient({
   store: ResellerPublicInfo | null
   initialOrders: ResellerBuyerOrdersResponse | null
   initialGrant: string | null
+  cartCheckoutId: string | null
   initialOrderId: string | null
   initialSearchOrderId: string | null
 }) {
@@ -59,6 +61,7 @@ export function OrdersClient({
 
   const { exchanging, exchangeError } = useGrantExchange({
     initialGrant,
+    cartCheckoutId,
     errorFallback: t.exchangeFailed,
     replacePath: initialGrant && initialOrderId
       ? `/orders/${encodeURIComponent(initialOrderId)}`

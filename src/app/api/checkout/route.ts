@@ -5,6 +5,7 @@ import {
   resellerShortagePolicies,
 } from '@misebako/sdk/schemas'
 import { z } from 'zod'
+import { resolveCheckoutReturnUrl } from '@/server/checkout-return-url'
 import { getCachedCatalog } from '@/server/edge-cache'
 import { jsonUpstreamError, requireResellerClient, unconfiguredResponse } from '@/server/route-helpers'
 import {
@@ -23,23 +24,8 @@ const checkoutRequestSchema = z.strictObject({
   locale: z.enum(resellerLocales).optional(),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   returnUrl: z.url().optional(),
+  cartCheckoutId: z.uuid().optional(),
 })
-
-function resolveReturnUrl(domain: string, candidate?: string): string {
-  const allowHttp = domain.endsWith('.test') || domain.endsWith('.local')
-  if (candidate) {
-    try {
-      const parsed = new URL(candidate)
-      const protoOk = parsed.protocol === 'https:' || (allowHttp && parsed.protocol === 'http:')
-      if (protoOk && parsed.hostname.toLowerCase() === domain.toLowerCase()) {
-        return parsed.href
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-  return `${allowHttp ? 'http' : 'https'}://${domain}/orders`
-}
 
 export async function POST(request: Request) {
   const client = requireResellerClient()
@@ -69,8 +55,6 @@ export async function POST(request: Request) {
   const cookieReferral = readReferralCodeFromRequest(request)
   const resolvedReferral = normalizeReferralCode(body.referralCode) ?? cookieReferral
   const idempotencyKey = request.headers.get('idempotency-key') ?? crypto.randomUUID()
-  const returnUrl = resolveReturnUrl(catalogRes.catalog.store.domain, body.returnUrl)
-
   const payload = resellerCheckoutCreateInputSchema.safeParse({
     items: body.items,
     email: body.email,
@@ -79,7 +63,7 @@ export async function POST(request: Request) {
     referralCode: catalogRes.catalog.store.affiliateEnabled && resolvedReferral ? resolvedReferral : undefined,
     locale,
     currency: body.currency,
-    returnUrl,
+    returnUrl: resolveCheckoutReturnUrl(catalogRes.catalog.store.domain, body.returnUrl, body.cartCheckoutId),
   })
   if (!payload.success) {
     return Response.json({ code: 'invalid_request' }, { status: 400 })
