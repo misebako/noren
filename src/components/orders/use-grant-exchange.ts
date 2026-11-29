@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useCart } from '@/components/checkout/cart-provider'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { consumeCartCheckout } from '@/shared/cart-checkout'
+import { clearCartDraftEmail } from '@/shared/cart-draft'
+import { clearSavedPromo } from '@/shared/promo-storage'
 
 export function useGrantExchange({
   initialGrant,
@@ -39,6 +41,10 @@ export function useGrantExchange({
       const purchased = consumeCartCheckout(cartCheckoutId)
       if (purchased === null) return false
       latestRef.current.subtractPurchased(purchased)
+      // The order went through: the promo code and email typed in the cart
+      // were only kept for a round trip back from checkout.
+      clearSavedPromo()
+      clearCartDraftEmail()
       return true
     }
     if (!initialGrant) {

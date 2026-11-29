@@ -195,32 +195,19 @@ export function AccountClient({
         </Paper>
       ) : !session ? (
         <Stack gap="lg">
-          <Stack gap={4}>
-            <Title order={1} size="h2">{t.title}</Title>
-            <Text size="sm" c="dimmed">{t.subtitle}</Text>
-          </Stack>
           {exchangeError && (
-            <Alert color="red" variant="light" role="alert">
+            <Alert color="red" variant="light" role="alert" maw={480} mx="auto" w="100%">
               {exchangeError}
             </Alert>
           )}
-          <OtpSigninCard locale={locale} store={store} nextPath={nextPath ?? '/account'} />
-          {recentOrders.length > 0 && (
-            <RecentOrdersCard
-              title={t.recentOrdersTitle}
-              hint={t.recentOrdersHint}
-              forgetLabel={t.forgetRecentOrders}
-              cancelLabel={t.cancel}
-              copyLabel={ordT.copyOrderId}
-              copiedLabel={ordT.orderIdCopied}
-              entries={recentOrders}
-              locale={locale}
-              onForget={() => {
-                forgetRecentOrders()
-                setRecentOrders([])
-              }}
-            />
-          )}
+          <OtpSigninCard
+            locale={locale}
+            store={store}
+            nextPath={nextPath ?? '/account'}
+            headingOrder={1}
+            title={t.signInTitle}
+            subtitle={t.signInSubtitle}
+          />
         </Stack>
       ) : (
         <Stack gap="lg">

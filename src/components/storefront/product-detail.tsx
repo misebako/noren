@@ -33,6 +33,7 @@ import { usePromoPreview } from '@/components/checkout/use-promo-preview'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { localizedNorenError, norenMessages } from '@/i18n'
+import { CART_MAX_QTY } from '@/shared/cart-codec'
 import { clearSavedPromo, readSavedPromo } from '@/shared/promo-storage'
 import {
   isAvailableForOrder,
@@ -158,6 +159,12 @@ export function ProductDetails({
 
   const qtyNum = typeof qty === 'number' ? qty : Number(qty)
   const validQty = Number.isInteger(qtyNum) && qtyNum >= 1 && qtyNum <= maxQty
+  const qtyOverMax = Number.isFinite(qtyNum) && qtyNum > maxQty
+  const cartCap = Math.max(1, Math.min(CART_MAX_QTY, maxQty))
+  const cartRemaining = Math.max(0, cartCap - inCartCount)
+  const qtyHint = hydrated && inCartCount > 0
+    ? (cartRemaining > 0 ? prodT.cartRemaining(cartRemaining, inCartCount) : prodT.cartLimitReached(inCartCount))
+    : undefined
   const unitMinorBig = activeItem.retailUnitMinor !== null ? BigInt(activeItem.retailUnitMinor) : null
   const lineTotalBig = unitMinorBig !== null && validQty ? unitMinorBig * BigInt(qtyNum) : null
 
@@ -174,6 +181,17 @@ export function ProductDetails({
 
   function handleAddToCart() {
     if (!available || configurable || !validQty) return
+    if (qtyNum > cartRemaining) {
+      setCartNotice({
+        color: 'orange',
+        text: inCartCount === 0
+          ? prodT.cartLimit(cartCap)
+          : cartRemaining > 0
+            ? prodT.cartRemaining(cartRemaining, inCartCount)
+            : prodT.cartLimitReached(inCartCount),
+      })
+      return
+    }
     const res = add(activeItem.skuId, qtyNum, maxQty)
     if (res.added > 0) {
       setCartNotice({ color: 'teal', text: prodT.addedToCart })
@@ -240,6 +258,9 @@ export function ProductDetails({
             {activeItem.categoryName}
           </Anchor>
         )}
+        <Text component="span" fz="inherit" c="dimmed" aria-current="page">
+          {title}
+        </Text>
       </Breadcrumbs>
 
       {stale && (
@@ -352,24 +373,25 @@ export function ProductDetails({
             {!configurable ? (
               <Stack gap="sm">
                 <Group align="end" justify="space-between" wrap="wrap" gap="md">
-                  <Group align="end">
-                    <NumberInput
-                      label={prodT.quantity}
-                      min={1}
-                      max={maxQty}
-                      allowDecimal={false}
-                      allowNegative={false}
-                      value={qty}
-                      disabled={!purchaseReady}
-                      w={110}
-                      onChange={val => setQty(val)}
-                    />
-                    {inCartCount > 0 && (
-                      <Text size="sm" c="dimmed" pb={6} role="status">
-                        {prodT.inCart(inCartCount)}
-                      </Text>
-                    )}
-                  </Group>
+                  <NumberInput
+                    label={prodT.quantity}
+                    min={1}
+                    max={maxQty}
+                    clampBehavior="none"
+                    allowDecimal={false}
+                    allowNegative={false}
+                    value={qty}
+                    disabled={!purchaseReady}
+                    maw={320}
+                    styles={{ wrapper: { width: 110 } }}
+                    inputWrapperOrder={['label', 'input', 'description', 'error']}
+                    description={qtyHint}
+                    error={qtyOverMax ? prodT.quantityOverMax(maxQty) : undefined}
+                    onChange={val => {
+                      setQty(val)
+                      setCartNotice(null)
+                    }}
+                  />
 
                   {validQty && qtyNum > 1 && lineTotalBig !== null && (
                     <Stack gap={2} align="flex-end">

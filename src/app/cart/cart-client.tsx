@@ -35,7 +35,8 @@ import { useDisplayPrices } from '@/components/layout/display-currency'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { useCatalogClock } from '@/components/storefront/product-card'
 import { localizedNorenError, norenMessages } from '@/i18n'
-import { clearSavedPromo, readSavedPromo } from '@/shared/promo-storage'
+import { clearSavedPromo, readSavedPromo, savePromo } from '@/shared/promo-storage'
+import { readCartDraftEmail, saveCartDraftEmail } from '@/shared/cart-draft'
 import { rememberCartCheckout } from '@/shared/cart-checkout'
 import { cartSelection, currentCartQuote, fixedCartRow } from '@/shared/cart-selection'
 import {
@@ -87,6 +88,21 @@ export function CartClient({
   useEffect(() => {
     const saved = readSavedPromo()
     if (saved) setPromoCodeInput(prev => prev || saved)
+    const savedEmail = readCartDraftEmail()
+    if (savedEmail) {
+      emailTouchedRef.current = true
+      setEmail(savedEmail)
+    }
+  }, [])
+
+  // Back from the hosted checkout page can restore this page from the
+  // back/forward cache with the submit still spinning.
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) setBusy(false)
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
   }, [])
 
   useEffect(() => {
@@ -177,7 +193,6 @@ export function CartClient({
         return
       }
       rememberCartCheckout(cartCheckoutId, selectedCheckoutItems)
-      clearSavedPromo()
       window.location.assign(payload.checkoutUrl)
     } catch {
       setError(prodT.checkoutError)
@@ -490,7 +505,8 @@ export function CartClient({
                   onChange={e => {
                     const val = e.currentTarget.value
                     setPromoCodeInput(val)
-                    if (!val.trim()) clearSavedPromo()
+                    clearSavedPromo()
+                    savePromo(val)
                     setError(null)
                   }}
                 />
@@ -502,8 +518,10 @@ export function CartClient({
                   placeholder={norenMessages[locale].orders.emailPlaceholder}
                   value={email}
                   onChange={e => {
+                    const val = e.currentTarget.value
                     emailTouchedRef.current = true
-                    setEmail(e.currentTarget.value)
+                    setEmail(val)
+                    saveCartDraftEmail(val)
                   }}
                   maxLength={254}
                   disabled={busy}

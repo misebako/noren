@@ -27,7 +27,8 @@ export interface NorenMessages {
   }
   account: {
     title: string
-    subtitle: string
+    signInTitle: string
+    signInSubtitle: string
     signedInAs: string
     mainAccountLinked: string
     guestOnlyBadge: string
@@ -170,6 +171,9 @@ export interface NorenMessages {
     addedToCart: string
     inCart: (count: number) => string
     cartLimit: (max: number) => string
+    cartRemaining: (remaining: number, inCart: number) => string
+    cartLimitReached: (inCart: number) => string
+    quantityOverMax: (max: number) => string
     checkoutRedirecting: string
     checkoutError: string
     quoteError: string
@@ -292,9 +296,10 @@ export interface NorenMessages {
     signInSubtitle: string
     emailLabel: string
     emailPlaceholder: string
-    sendCode: string
-    sendingCode: string
+    continueSignIn: string
+    checkingEmail: string
     redirectingSignIn: string
+    accountSignInNotice: string
     codeSentToast: string
     codeLabel: string
     verifyCode: string

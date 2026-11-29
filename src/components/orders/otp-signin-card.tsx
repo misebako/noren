@@ -24,6 +24,7 @@ interface OtpSigninCardProps {
   embedded?: boolean
   title?: string
   subtitle?: string
+  headingOrder?: 1 | 2
 }
 
 function sanitizeNextPath(candidate?: string | null): string | null {
@@ -56,6 +57,7 @@ export function OtpSigninCard({
   embedded = false,
   title,
   subtitle,
+  headingOrder = 2,
 }: OtpSigninCardProps) {
   const router = useRouter()
   const { refresh, broadcastAuth } = useBuyer()
@@ -145,7 +147,7 @@ export function OtpSigninCard({
       }
       if (payload.method === 'main_auth' && payload.authorizeUrl) {
         setRedirecting(true)
-        setNotice(t.redirectingSignIn)
+        setNotice(t.accountSignInNotice)
         window.location.assign(payload.authorizeUrl)
         return
       }
@@ -217,7 +219,7 @@ export function OtpSigninCard({
     <Stack gap="md">
       {(heading || description) && (
         <div>
-          {heading && <Title order={2} size="h4">{heading}</Title>}
+          {heading && <Title order={headingOrder} size={headingOrder === 1 ? 'h3' : 'h4'}>{heading}</Title>}
           {description && (
             <Text size="sm" c="dimmed" mt={heading ? 4 : 0}>
               {description}
@@ -270,7 +272,7 @@ export function OtpSigninCard({
 
           {!codeSent ? (
             <Button type="submit" loading={sending || redirecting} disabled={check.blocked}>
-              {redirecting ? t.redirectingSignIn : sending ? t.sendingCode : t.sendCode}
+              {redirecting ? t.redirectingSignIn : sending ? t.checkingEmail : t.continueSignIn}
             </Button>
           ) : (
             <Group justify="space-between" gap="xs" wrap="wrap">
