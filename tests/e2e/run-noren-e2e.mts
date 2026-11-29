@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Page } from '@playwright/test'
 import { database } from '../../../misebako/src/core/db'
 import { claimPrice, finishPrice } from '../../../misebako/src/modules/pricing/server/input-prices'
 import { readEnvelope } from '../../../misebako/tests/fixtures/fixtures'
@@ -198,6 +198,44 @@ async function checkCartCheckout(browser: Browser) {
   console.log('[PASS] Noren stock adjustments, human-readable offer labels and scoped cart returns (mocked checkout and exchange)')
 }
 
+async function reopenCheckout(history: Page, checkoutUrl: string) {
+  await history.goto(`${NOREN}/orders?locale=en-US`)
+  const table = history.getByRole('table', { name: 'Unfinished Checkouts' })
+  const resume = table.getByRole('link', { name: 'Continue Checkout' })
+  await resume.waitFor()
+  assert.equal(await resume.getAttribute('href'), checkoutUrl)
+  assert.match(await table.innerText(), /32\.40/)
+  const [desk] = await Promise.all([history.waitForEvent('popup'), resume.click()])
+  await desk.waitForURL(checkoutUrl)
+  return desk
+}
+
+async function checkGuestCheckoutRecovery(browser: Browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  try {
+    const email = `resume-${crypto.randomUUID()}@noren-e2e.test`
+    const post = (path: string, data: object) => context.request.post(`${NOREN}${path}`, { headers: { origin: NOREN }, data })
+    assert.equal((await post('/api/auth/send-code', { email })).status(), 200)
+    const db = database()
+    const slot = await db.resellerBuyerSession.findFirstOrThrow({
+      where: { email, resellerId: creds.resellerStore.id, tokenDigest: { startsWith: 'otp:' } },
+    })
+    const mail = await db.mailMessage.findUniqueOrThrow({ where: { id: slot.grantDigest!.slice('pending:'.length) } })
+    const code = readEnvelope(mail).text.match(/\b(\d{6})\b/)?.[1]
+    assert.ok(code)
+    assert.equal((await post('/api/auth/verify-code', { email, code })).status(), 200)
+    const checkout = await post('/api/checkout', {
+      items: [{ skuId: 'studio-pass', quantity: 1 }], promoCode: 'NOREN10', locale: 'en-US',
+    })
+    assert.equal(checkout.status(), 200)
+    const desk = await reopenCheckout(await context.newPage(), (await checkout.json()).checkoutUrl)
+    await desk.getByText(/32\.40/).first().waitFor()
+    console.log('[PASS] Mobile Noren guest verified by email reopens the original discounted checkout from My Orders')
+  } finally {
+    await context.close()
+  }
+}
+
 async function main() {
   const db = database()
   const browser = await chromium.launch({ headless: true })
@@ -228,6 +266,8 @@ async function main() {
     })
 
     const selectedCase = process.env.NOREN_E2E_CASE
+    if (!selectedCase || selectedCase === 'pending-checkout') await checkGuestCheckoutRecovery(browser)
+    if (selectedCase === 'pending-checkout') return
     if (!selectedCase || selectedCase === 'cart-checkout') await checkCartCheckout(browser)
     if (selectedCase === 'cart-checkout') return
     if (selectedCase !== 'quote-feedback' && selectedCase !== 'storefront-layout') await checkNavigationProgress(page)
@@ -438,14 +478,8 @@ async function main() {
     await page.waitForURL(u => u.pathname.startsWith('/c/'), { timeout: 15000 })
     await assertNoUiDefects(page, 'Checkout desk /c/[token] (1280px)', true)
 
-    const deskUrl = page.url()
     const history = await ctx.newPage()
-    await history.goto(`${NOREN}/orders?locale=en-US`)
-    const resume = history.getByRole('table', { name: 'Unfinished Checkouts' }).getByRole('link', { name: 'Continue Checkout' })
-    await resume.waitFor()
-    assert.equal(await resume.getAttribute('href'), deskUrl)
-    const [reopened] = await Promise.all([history.waitForEvent('popup'), resume.click()])
-    await reopened.waitForURL(deskUrl)
+    const reopened = await reopenCheckout(history, page.url())
     await reopened.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).waitFor()
     await reopened.close()
     await history.close()

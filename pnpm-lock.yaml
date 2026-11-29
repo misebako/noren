@@ -173,8 +173,8 @@ importers:
         specifier: 9.8.2
         version: 9.8.2(react@19.3.1)
       '@misebako/sdk':
-        specifier: ^0.2.3
-        version: 0.2.3
+        specifier: ^0.2.4
+        version: 0.2.4
       '@misebako/ui':
         specifier: ^0.3.3
         version: 0.3.3(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -669,8 +669,8 @@ packages:
     peerDependencies:
       rollup: '>=2'
 
-  '@misebako/sdk@0.2.3':
-    resolution: {integrity: sha512-mRoQkH711UQF4YhFc3b0g0Uxx5e2T/hjDZo88yHBo6Fy389k4hkZDWl7xZStnHYpeC2S//+pYc0skaZjY1Wouw==}
+  '@misebako/sdk@0.2.4':
+    resolution: {integrity: sha512-R0MyjfJIIBzNKy0iQYe1v7/e7GTsvKzygS93HhmNbYsrRymsI7io4eHyLfuPgk3Bp+98ZgC6CGgPg33X4eSRxA==}
     engines: {node: '>=24'}
 
   '@misebako/ui@0.3.3':
@@ -2884,7 +2884,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@misebako/sdk@0.2.3':
+  '@misebako/sdk@0.2.4':
     dependencies:
       zod: 4.6.7
 
@@ -2892,7 +2892,7 @@ snapshots:
     dependencies:
       '@mantine/core': 9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@mantine/hooks': 9.8.2(react@19.3.1)
-      '@misebako/sdk': 0.2.3
+      '@misebako/sdk': 0.2.4
       lucide-react: 1.78.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
