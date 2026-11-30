@@ -8,11 +8,10 @@ import { postEntry } from '../../../misebako/src/modules/commerce/server/orders'
 import { scale } from '../../../misebako/src/core/shared/money'
 import { configuredOpaqueSetup } from '../../../misebako/src/modules/identity/server/auth/opaque-setup'
 import { enrolledFactor } from '../../../misebako/tests/fixtures/totp-fixture'
-import { prepareNativeKey } from '../../../misebako/src/modules/identity/server/native-key-material'
 import { manageOffer } from '../../../misebako/src/modules/catalog/server/local-offers'
 import { registerProvider } from '../../../misebako/src/modules/plugins/server/jobs'
 import { setPlatformRole } from '../../../misebako/scripts/lib/platform-role'
-import { bindResellerKey, createReseller, readWorkspaceResellers, saveResellerItems } from '../../../misebako/src/modules/resellers/server/workspace-service'
+import { bindResellerKey, createReseller, saveResellerItems } from '../../../misebako/src/modules/resellers/server/workspace-service'
 import { createResellerPromo } from '../../../misebako/src/modules/resellers/server/marketing'
 import { human } from '../../../misebako/src/modules/identity/server/auth/session'
 
@@ -177,9 +176,7 @@ async function main() {
         supportEmail: 'help@noren-e2e.example.test',
       }),
     )
-    const mat = prepareNativeKey(reseller.memberId)
-    const ov = await db.$transaction(tx => readWorkspaceResellers(tx, resActor))
-    await db.$transaction(tx => bindResellerKey(tx, resActor, store.id, { revision: ov.teamRevision, enrollment: mat.enrollment, fingerprint: mat.fingerprint }))
+    const { token } = await db.$transaction(tx => bindResellerKey(tx, resActor, store.id, { expectedKeyId: null }))
     await db.$transaction(tx =>
       saveResellerItems(tx, resActor, store.id, {
         items: [
@@ -214,7 +211,7 @@ async function main() {
 
     writeFileSync(
       process.env.NOREN_E2E_CREDS!,
-      JSON.stringify({ buyer, resellerStore: { id: store.id, name: store.name, apiKey: mat.token } }, null, 2),
+      JSON.stringify({ buyer, resellerStore: { id: store.id, name: store.name, apiKey: token } }, null, 2),
     )
   } finally {
     await db.$disconnect()

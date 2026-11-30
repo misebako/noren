@@ -13,14 +13,14 @@ Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built w
 
 - **Node.js 24+** and **pnpm 12**
 - A **Cloudflare Workers** account with a KV namespace bound as `NOREN_CACHE` in [`wrangler.jsonc`](wrangler.jsonc)
-- An upstream **Misebako** store with a reseller edge API key (`reseller:serve`) created in `/workspace/resellers`
+- An upstream **Misebako** store with a reseller edge API key (`reseller:serve`) created under **API Keys → Reseller Store**
 
 ## Configuration
 
 | Variable / Binding | Type | Required | Description |
 | --- | --- | --- | --- |
 | `UPSTREAM_ORIGIN` | Env / Secret | Yes | Origin of the upstream Misebako main store (e.g. `https://store.example.com`). |
-| `MIS_API_KEY` | Secret | Yes | Reseller store edge API key bound in Misebako `/workspace/resellers` (`reseller:serve`). |
+| `MIS_API_KEY` | Secret | Yes | Reseller store edge API key bound to this store in Misebako **API Keys → Reseller Store** (`reseller:serve`). |
 | `MIS_WEBHOOK_SECRET` | Secret | No | HMAC-SHA256 secret for instant `/_noren/revalidate` cache purges. Automatically synced from the upstream `X-Reseller-Webhook-Key` response header when omitted. |
 | `NOREN_CACHE` | KV Namespace | Recommended | Cloudflare KV namespace binding configured in `wrangler.jsonc` for L2 catalog, help, and webhook-key caching. |
 
