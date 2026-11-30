@@ -43,9 +43,9 @@ interface QuoteCheckoutModalProps {
 
 /** The field a declined quote asks the buyer to correct, when the form has it. */
 function fieldForDecline(code: string | null, fields: readonly { key: string; type?: string }[]): string | undefined {
-  const key = code === 'quote_session_expired' || code === 'quote_session_invalid' ? 'session'
-    : code === 'quote_billing_name_invalid' ? 'bill_name' : undefined
-  return fields.find(field => field.key === key && (key !== 'session' || field.type === 'credential'))?.key
+  const sessionError = code === 'quote_session_expired' || code === 'quote_session_invalid'
+  return fields.find(field => sessionError ? field.key === 'session' && field.type === 'credential'
+    : code === `quote_${field.key}_invalid`)?.key
 }
 
 export function QuoteCheckoutModal({
@@ -81,9 +81,9 @@ export function QuoteCheckoutModal({
   const fieldErrorId = useId()
   // A decline that names one field returns the buyer to that field with the reason beside it.
   const errorField = fieldForDecline(declineCode, fields)
-  const blockedQuote = declineCode?.startsWith('quote_blocked_')
+  const blockedQuote = !errorField && declineCode?.startsWith('quote_blocked_')
   useEffect(() => {
-    if (phase === 'form' && errorField) errorGroup.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+    if (phase === 'form' && errorField) errorGroup.current?.querySelector<HTMLElement>('textarea, input, select')?.focus()
   }, [phase, errorField])
 
   const [email, setEmail] = useState('')
@@ -236,7 +236,10 @@ export function QuoteCheckoutModal({
           if (statusJson.status === 'declined') {
             setDeclineCode(statusJson.code ?? null)
             const correctable = fieldForDecline(statusJson.code ?? null, fields) !== undefined
-            setPhase(correctable ? 'form' : statusJson.code === 'quote_expired' ? 'expired' : 'declined')
+            if (statusJson.code === 'invalid_quote_inputs') {
+              setError(localizedNorenError(locale, statusJson.code, prodT.quoteError))
+              setPhase('form')
+            } else setPhase(correctable ? 'form' : statusJson.code === 'quote_expired' ? 'expired' : 'declined')
             return
           }
           if (statusJson.status === 'expired') {
@@ -354,7 +357,7 @@ export function QuoteCheckoutModal({
                   optional: prodT.optionalField,
                 }}
               />
-              {field.key === errorField && <Text id={fieldErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, prodT.quoteDeclined)}</Text>}
+              {field.key === errorField && <Text id={fieldErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, norenMessages[locale].errors.invalid_quote_field)}</Text>}
             </div>)}
 
             {hasCredentials && (

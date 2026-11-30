@@ -87,7 +87,7 @@ async function checkQuoteFeedback(page: Page) {
     assert.equal(await session.inputValue(), '')
     assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
   }
-  for (const code of ['quote_session_expired', 'quote_blocked_region'] as const) {
+  for (const code of ['quote_session_expired', 'quote_plan_invalid', 'quote_undeclared_invalid', 'quote_blocked_region'] as const) {
     await session.fill('private-session-fixture')
     const created = page.waitForResponse(response => response.url().endsWith('/api/price-requests') && response.status() === 202)
     await dialog.getByRole('button', { name: '获取实时报价' }).click()
@@ -100,6 +100,17 @@ async function checkQuoteFeedback(page: Page) {
       assert.equal(await session.inputValue(), '')
       assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
       assert.ok(await session.evaluate(field => field === document.activeElement))
+    } else if (code === 'quote_plan_invalid') {
+      await dialog.getByRole('alert').filter({ hasText: '请核对这一项' }).waitFor()
+      const plan = dialog.getByLabel('Plan')
+      assert.ok(await plan.evaluate(field => field === document.activeElement))
+      assert.equal(await session.inputValue(), '')
+      await plan.fill('updated')
+      await dialog.getByRole('alert').filter({ hasText: '请核对这一项' }).waitFor({ state: 'hidden' })
+    } else if (code === 'quote_undeclared_invalid') {
+      await dialog.getByRole('alert').filter({ hasText: '请核对已填信息' }).waitFor()
+      assert.equal(await dialog.getByLabel('Plan').inputValue(), 'updated')
+      assert.equal(await session.inputValue(), '')
     }
   }
   await dialog.getByText('该账号所在地区不支持此商品，请选择其他商品。').waitFor()

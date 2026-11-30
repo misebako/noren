@@ -534,7 +534,7 @@ export const enUSMessages: NorenMessages = {
   errors: {
     quote_session_invalid: 'Paste the complete Session JSON from your ChatGPT account.',
     quote_session_expired: 'This Session has expired. Paste a fresh one from your ChatGPT account.',
-    quote_billing_name_invalid: 'Check the billing name. Use letters, spaces, periods, hyphens, or apostrophes, up to 64 characters. Or leave it blank.',
+    invalid_quote_field: 'Check this field and request a new quote.',
     quote_blocked_account_deactivated: 'This account is deactivated. Choose another account.',
     quote_blocked_account_ineligible: 'This account is not eligible for this product. Choose another account or product.',
     quote_blocked_subscription_required: 'This product requires an account with a Codex subscription.',
@@ -591,7 +591,7 @@ export const enUSMessages: NorenMessages = {
     cart_full: 'Cart is full. Remove an item before adding another.',
     checkout_failed: 'Unable to start checkout. Check your connection and try again.',
     invalid_request: 'Some fields are invalid or missing. Check your input and try again.',
-    invalid_quote_inputs: 'Complete all required fields with valid values before requesting a quote.',
+    invalid_quote_inputs: 'Check the details you entered and request a new quote.',
     quote_inputs_required: 'Configure this item and get a live quote before checking out.',
     quote_expired: 'This quote has expired. Request a new quote to continue.',
     quote_used: 'This quote has already been used for an order. Request a new quote to continue.',

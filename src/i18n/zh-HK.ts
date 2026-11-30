@@ -534,7 +534,7 @@ export const zhHKMessages: NorenMessages = {
   errors: {
     quote_session_invalid: '請貼上 ChatGPT 帳戶的完整 Session JSON。',
     quote_session_expired: 'Session 已過期，請貼上該 ChatGPT 帳戶的新 Session。',
-    quote_billing_name_invalid: '請核對帳單姓名：僅可使用字母、空格、句點、連字號或撇號，最多 64 個字元；也可留空。',
+    invalid_quote_field: '請核對這一項，再重新取得報價。',
     quote_blocked_account_deactivated: '此帳戶已停用，請更換帳戶。',
     quote_blocked_account_ineligible: '此帳戶不符合購買條件，請更換帳戶或商品。',
     quote_blocked_subscription_required: '此商品要求帳戶已有 Codex 訂閱。',
@@ -591,7 +591,7 @@ export const zhHKMessages: NorenMessages = {
     cart_full: '購物車已滿，請先移除一件商品再加入。',
     checkout_failed: '建立結帳單失敗，請檢查網絡連線後重試。',
     invalid_request: '部分資料填寫有誤或遺漏，請核對後再試。',
-    invalid_quote_inputs: '請完整並正確填寫報價表單內的所有欄位。',
+    invalid_quote_inputs: '請核對已填資料，再重新取得報價。',
     quote_inputs_required: '結帳前請先完成參數填寫並取得即時報價。',
     quote_expired: '報價已失效或過期，請重新取得報價。',
     quote_used: '該報價已用於落單，請重新取得報價。',
