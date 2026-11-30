@@ -204,6 +204,7 @@ export const zhCNMessages: NorenMessages = {
     invalidStep: '请输入符合范围与步长的整数。',
     toggleSecret: '显示或隐藏敏感信息',
     selectPlaceholder: '请选择',
+    optionalField: '选填',
   },
   gallery: {
     title: '商品图片',
@@ -533,6 +534,7 @@ export const zhCNMessages: NorenMessages = {
   errors: {
     quote_session_invalid: '请粘贴 ChatGPT 账号的完整 Session JSON。',
     quote_session_expired: 'Session 已过期，请粘贴该 ChatGPT 账号的新 Session。',
+    quote_billing_name_invalid: '请核对账单姓名：仅可使用字母、空格、句点、连字符或撇号，最多 64 个字符；也可留空。',
     quote_blocked_account_deactivated: '该账号已停用，请更换账号。',
     quote_blocked_account_ineligible: '该账号不符合购买条件，请更换账号或商品。',
     quote_blocked_subscription_required: '此商品要求账号已有 Codex 订阅。',

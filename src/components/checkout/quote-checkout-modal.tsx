@@ -11,7 +11,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core'
-import { stripCredentialAnswers, validateQuoteFieldAnswers } from '@misebako/sdk/quote-form'
+import { compactQuoteFieldAnswers, stripCredentialAnswers, validateQuoteFieldAnswers } from '@misebako/sdk/quote-form'
 import type {
   ResellerCatalogItem,
   ResellerLocale,
@@ -39,6 +39,13 @@ interface QuoteCheckoutModalProps {
   affiliateEnabled?: boolean
   initialReferralCode?: string | null
   replacePriceRequestId?: string
+}
+
+/** The field a declined quote asks the buyer to correct, when the form has it. */
+function fieldForDecline(code: string | null, fields: readonly { key: string; type?: string }[]): string | undefined {
+  const key = code === 'quote_session_expired' || code === 'quote_session_invalid' ? 'session'
+    : code === 'quote_billing_name_invalid' ? 'bill_name' : undefined
+  return fields.find(field => field.key === key && (key !== 'session' || field.type === 'credential'))?.key
 }
 
 export function QuoteCheckoutModal({
@@ -70,13 +77,14 @@ export function QuoteCheckoutModal({
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [declineCode, setDeclineCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const sessionGroup = useRef<HTMLDivElement>(null)
-  const sessionErrorId = useId()
-  const sessionError = declineCode === 'quote_session_expired' || declineCode === 'quote_session_invalid'
+  const errorGroup = useRef<HTMLDivElement>(null)
+  const fieldErrorId = useId()
+  // A decline that names one field returns the buyer to that field with the reason beside it.
+  const errorField = fieldForDecline(declineCode, fields)
   const blockedQuote = declineCode?.startsWith('quote_blocked_')
   useEffect(() => {
-    if (phase === 'form' && sessionError) sessionGroup.current?.querySelector<HTMLElement>('textarea, input')?.focus()
-  }, [phase, sessionError])
+    if (phase === 'form' && errorField) errorGroup.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+  }, [phase, errorField])
 
   const [email, setEmail] = useState('')
   const [promoCodeInput, setPromoCodeInput] = useState('')
@@ -173,7 +181,7 @@ export function QuoteCheckoutModal({
       return
     }
 
-    const submittedInputs = { ...inputs }
+    const submittedInputs = compactQuoteFieldAnswers(fields, inputs)
     const gen = ++pollGenRef.current
     setPhase('polling')
     setInputs(prev => stripCredentialAnswers(fields, prev) ?? {})
@@ -227,9 +235,8 @@ export function QuoteCheckoutModal({
           }
           if (statusJson.status === 'declined') {
             setDeclineCode(statusJson.code ?? null)
-            const correctSession = (statusJson.code === 'quote_session_expired' || statusJson.code === 'quote_session_invalid') &&
-              fields.some(field => field.key === 'session' && field.type === 'credential')
-            setPhase(correctSession ? 'form' : statusJson.code === 'quote_expired' ? 'expired' : 'declined')
+            const correctable = fieldForDecline(statusJson.code ?? null, fields) !== undefined
+            setPhase(correctable ? 'form' : statusJson.code === 'quote_expired' ? 'expired' : 'declined')
             return
           }
           if (statusJson.status === 'expired') {
@@ -328,25 +335,26 @@ export function QuoteCheckoutModal({
       {phase === 'form' && (
         <form onSubmit={handleRequestQuote}>
           <Stack gap="md">
-            {fields.map(field => <div key={field.key} ref={field.key === 'session' ? sessionGroup : undefined}
-              role={sessionError && field.key === 'session' ? 'group' : undefined}
-              aria-describedby={sessionError && field.key === 'session' ? sessionErrorId : undefined}>
+            {fields.map(field => <div key={field.key} ref={field.key === errorField ? errorGroup : undefined}
+              role={field.key === errorField ? 'group' : undefined}
+              aria-describedby={field.key === errorField ? fieldErrorId : undefined}>
               <QuoteFormFields
                 fields={[field]}
                 values={inputs}
                 locale={locale}
                 onChange={(key, value) => {
                   setInputs(prev => ({ ...prev, [key]: value }))
-                  if (sessionError && key === 'session') setDeclineCode(null)
+                  if (key === errorField) setDeclineCode(null)
                 }}
                 labels={{
                   stepRange: prodT.stepRange,
                   invalidStep: prodT.invalidStep,
                   toggleSecret: prodT.toggleSecret,
                   selectPlaceholder: prodT.selectPlaceholder,
+                  optional: prodT.optionalField,
                 }}
               />
-              {sessionError && field.key === 'session' && <Text id={sessionErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, prodT.quoteDeclined)}</Text>}
+              {field.key === errorField && <Text id={fieldErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, prodT.quoteDeclined)}</Text>}
             </div>)}
 
             {hasCredentials && (

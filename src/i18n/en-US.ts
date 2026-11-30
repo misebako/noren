@@ -204,6 +204,7 @@ export const enUSMessages: NorenMessages = {
     invalidStep: 'Enter a whole number that fits the range and step shown.',
     toggleSecret: 'Show or Hide Sensitive Input',
     selectPlaceholder: 'Select an option',
+    optionalField: 'Optional',
   },
   gallery: {
     title: 'Product Images',
@@ -533,6 +534,7 @@ export const enUSMessages: NorenMessages = {
   errors: {
     quote_session_invalid: 'Paste the complete Session JSON from your ChatGPT account.',
     quote_session_expired: 'This Session has expired. Paste a fresh one from your ChatGPT account.',
+    quote_billing_name_invalid: 'Check the billing name. Use letters, spaces, periods, hyphens, or apostrophes, up to 64 characters. Or leave it blank.',
     quote_blocked_account_deactivated: 'This account is deactivated. Choose another account.',
     quote_blocked_account_ineligible: 'This account is not eligible for this product. Choose another account or product.',
     quote_blocked_subscription_required: 'This product requires an account with a Codex subscription.',
