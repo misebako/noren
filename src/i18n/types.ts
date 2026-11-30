@@ -388,6 +388,9 @@ export interface NorenMessages {
     needsInputSubmit: string
     needsInputSuccess: string
     needsInputBadge: string
+    needsInputUpdate: (label?: string) => string
+    needsInputUpdateOptional: (label?: string) => string
+    needsInputUpdateHint: string
     cancelOrder: string
     cancelOrderWarning: string
     cancelOrderConfirm: string

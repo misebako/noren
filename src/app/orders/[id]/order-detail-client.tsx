@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Code,
+  Collapse,
   CopyButton,
   DataList,
   Group,
@@ -28,7 +29,7 @@ import type {
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderStateColor } from '@misebako/ui/order-status'
-import { ArrowLeft, Check, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
@@ -66,6 +67,7 @@ export function OrderDetailClient({
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
+  const [updateOpen, setUpdateOpen] = useState(false)
 
   useEffect(() => {
     setDetailState(detail)
@@ -90,7 +92,12 @@ export function OrderDetailClient({
   }, [orderId, locale, router])
 
   const order = detailState?.order
-  const sessionRenewal = order?.needsInput?.fieldKey === 'session' && ['chatgpt_session_invalid', 'chatgpt_account_mismatch'].includes(order.needsInput.reason ?? '')
+  // A required input always wins; an optional replacement only applies while the order keeps processing.
+  // Label and hint come from the supplier plugin, so nothing here knows which supplier or credential it is.
+  const optional = order && !isAwaitingInput(order) ? order.inputUpdate : undefined
+  const renew = order && isAwaitingInput(order) ? order.needsInput : optional ?? null
+  // With no supplier complaint the replacement is a convenience, so it stays folded behind a quiet toggle.
+  const collapsible = Boolean(renew && optional && !optional.reason)
   const openOrder = order?.status === 'PENDING' || order?.status === 'WAITING'
   useEffect(() => {
     if (order) {
@@ -111,7 +118,7 @@ export function OrderDetailClient({
 
   async function handleSubmitCredential(event: FormEvent) {
     event.preventDefault()
-    if (!order?.needsInput || !credentialValue.trim() || credentialValue.length > credentialDefaultMaxChars || credentialBusy) return
+    if (!order || !renew || !credentialValue.trim() || credentialValue.length > credentialDefaultMaxChars || credentialBusy) return
     setCredentialBusy(true)
     setActionError(null)
     setCredentialSuccess(null)
@@ -120,7 +127,7 @@ export function OrderDetailClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fieldKey: order.needsInput.fieldKey,
+          fieldKey: renew.fieldKey,
           value: credentialValue,
         }),
       })
@@ -130,6 +137,7 @@ export function OrderDetailClient({
         return
       }
       setCredentialValue('')
+      setUpdateOpen(false)
       setCredentialSuccess(t.needsInputSuccess)
       setDetailState(prev => (prev ? { ...prev, order: payload.order! } : prev))
     } catch {
@@ -215,7 +223,9 @@ export function OrderDetailClient({
               ),
             }]
           : []),
-        { label: t.policyLabel, value: t.policyValue[order.policy] },
+        // The stock policy and its deadline only apply once the order actually waits for stock;
+        // showing them earlier reads as "this item is out of stock".
+        ...(order.status === 'WAITING' ? [{ label: t.policyLabel, value: t.policyValue[order.policy] }] : []),
         {
           label: t.createdAtLabel,
           value: (
@@ -226,7 +236,7 @@ export function OrderDetailClient({
             </time>
           ),
         },
-        ...(order.deadline
+        ...(order.status === 'WAITING' && order.deadline
           ? [{
               label: t.deadlineLabel,
               value: (
@@ -292,22 +302,32 @@ export function OrderDetailClient({
             </Alert>
           )}
 
-          {isAwaitingInput(order) && order.needsInput && (
-            <NeedsInputForm
-              needsInput={{ ...order.needsInput, reason: null, hint: sessionRenewal
-                ? norenMessages[locale].errors[order.needsInput.reason === 'chatgpt_account_mismatch' ? 'session_account_mismatch' : 'session_replace'] : order.needsInput.hint }}
-              value={credentialValue}
-              onChange={setCredentialValue}
-              onSubmit={handleSubmitCredential}
-              busy={credentialBusy}
-              labels={{
-                title: t.needsInputTitle,
-                label: sessionRenewal ? 'ChatGPT Session' : t.needsInputLabel,
-                note: t.needsInputNote,
-                submit: sessionRenewal ? norenMessages[locale].errors.session_update : t.needsInputSubmit,
-                toggleSecret: prodT.toggleSecret,
-              }}
-            />
+          {collapsible && (
+            <Button variant="subtle" color="gray" size="compact-sm" style={{ alignSelf: 'flex-start' }}
+              leftSection={<KeyRound size={14} />} rightSection={<ChevronDown size={14} style={{ transform: updateOpen ? 'rotate(180deg)' : undefined }} />}
+              aria-expanded={updateOpen} aria-controls="input-update" disabled={credentialBusy}
+              onClick={() => setUpdateOpen(value => !value)}>
+              {t.needsInputUpdate(optional?.label)}
+            </Button>
+          )}
+          {renew && (
+            <Collapse expanded={!collapsible || updateOpen} id="input-update">
+              <NeedsInputForm
+                needsInput={{ fieldKey: renew.fieldKey, reason: null, hint: renew.hint || (optional ? t.needsInputUpdateHint : '') }}
+                value={credentialValue}
+                onChange={setCredentialValue}
+                onSubmit={handleSubmitCredential}
+                busy={credentialBusy}
+                labels={{
+                  // The toggle already names the optional update; a second heading would repeat it.
+                  title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.needsInputTitle,
+                  label: renew.label ?? t.needsInputLabel,
+                  note: t.needsInputNote,
+                  submit: optional ? t.needsInputUpdate(renew.label) : t.needsInputSubmit,
+                  toggleSecret: prodT.toggleSecret,
+                }}
+              />
+            </Collapse>
           )}
 
           <Paper withBorder radius="md" p="lg">
