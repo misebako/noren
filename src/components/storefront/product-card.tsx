@@ -2,10 +2,10 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Badge, Box, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Text } from '@mantine/core'
 import { formatMoney } from '@misebako/sdk/money'
 import type { ResellerCatalogItem, ResellerLocale } from '@misebako/sdk/schemas'
-import { ProductCover } from '@misebako/ui/product-gallery'
+import { ProductCard, ProductCardGrid, ProductCardPrice, StockBadge as SharedStockBadge } from '@misebako/ui/catalog'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { norenMessages } from '@/i18n'
@@ -40,106 +40,64 @@ export function StockBadge({
 }) {
   const t = norenMessages[locale].storefront
   const state = stockBadgeState(item, nowMs)
-  const color = state === 'stalePriceLabel' ? 'orange'
-    : state === 'outOfStock' || state === 'backorder' || state === 'manual' ? 'gray' : 'teal'
+  const tone = state === 'stalePriceLabel' ? 'stale'
+    : state === 'outOfStock' || state === 'backorder' ? 'unavailable' : 'available'
   const label = typeof state === 'object' ? t.stockRemaining(state.remaining)
     : state === 'manual' ? norenMessages[locale].product.fulfillmentMode.MANUAL : t[state]
-  return (
-    <Badge size="sm" variant="light" color={color}>
-      {label}
-    </Badge>
-  )
+  return <SharedStockBadge tone={tone}>{label}</SharedStockBadge>
 }
 
 export function ProductCards({
   items,
   locale,
-  cols,
   compact = false,
   headingOrder = 2,
 }: {
   items: ResellerCatalogItem[]
   locale: ResellerLocale
-  cols?: { base?: number; xs?: number; sm?: number; md?: number; lg?: number }
   compact?: boolean
   headingOrder?: 2 | 3
 }) {
   const t = norenMessages[locale].storefront
   const { baseCurrency, activeRate } = useDisplayPrices()
   const nowMs = useCatalogClock()
-  const resolvedCols = cols ?? { base: 1, xs: 2, [compact ? 'lg' : 'md']: 3 }
 
   return (
-    <SimpleGrid cols={resolvedCols} spacing="lg">
-      {items.map(item => {
-        const imgs = itemImages(item)
-        const cover = imgs[0]
-        const name = itemDisplayName(item)
-        const href = productUrl(item)
-        const showSubtitle = Boolean(
-          item.productName
-          && item.skuTitle
-          && item.skuTitle.trim().toLowerCase() !== item.productName.trim().toLowerCase(),
-        )
-        const baseRefText = item.retailUnitMinor !== null && activeRate
-          ? formatMoney(BigInt(item.retailUnitMinor), baseCurrency, locale)
-          : null
-
-        return (
-          <Box component="article" key={item.skuId} miw={0}>
-            <Card
-              component={Link}
-              href={href}
-              aria-label={name}
-              className="catalog-card"
-              withBorder
-              radius="md"
-              h="100%"
-              p="md"
+    <ProductCardGrid compact={compact}>
+      {items.map(item => (
+        <ProductCard
+          key={item.skuId}
+          LinkComponent={Link}
+          href={productUrl(item)}
+          title={itemDisplayName(item)}
+          subtitle={item.productName ? item.skuTitle : null}
+          description={item.description}
+          image={itemImages(item)[0]}
+          headingOrder={headingOrder}
+          stock={<StockBadge item={item} locale={locale} nowMs={nowMs} />}
+          price={
+            <ProductCardPrice
+              reference={item.retailUnitMinor !== null && activeRate
+                ? formatMoney(BigInt(item.retailUnitMinor), baseCurrency, locale)
+                : null}
             >
-              <Card.Section>
-                <ProductCover image={cover} title={name} ratio={16 / 9} />
-              </Card.Section>
-
-              <Stack gap="xs" pt="md" flex={1}>
-                <Title order={headingOrder} size="h4">
-                  {name}
-                </Title>
-                {showSubtitle && <Text size="sm">{item.skuTitle}</Text>}
-                {item.description && (
-                  <Text size="sm" c="dimmed" lineClamp={2}>
-                    {item.description}
-                  </Text>
-                )}
-
-                <Stack gap={4} mt="auto" pt="sm">
-                  <Group justify="space-between" align="center" gap="xs" wrap="wrap">
-                    {item.retailUnitMinor !== null ? (
-                      <OfferPriceText
-                        minor={item.retailUnitMinor}
-                        compareAtMinor={item.compareAtUnitMinor}
-                        size="xl"
-                        fw={700}
-                        showBaseWhenConverted={false}
-                      />
-                    ) : (
-                      <Text size="md" fw={600}>
-                        {t.dynamicPriceLabel}
-                      </Text>
-                    )}
-                    <StockBadge item={item} locale={locale} nowMs={nowMs} />
-                  </Group>
-                  {baseRefText && (
-                    <Text size="xs" c="dimmed">
-                      {baseRefText}
-                    </Text>
-                  )}
-                </Stack>
-              </Stack>
-            </Card>
-          </Box>
-        )
-      })}
-    </SimpleGrid>
+              {item.retailUnitMinor !== null ? (
+                <OfferPriceText
+                  minor={item.retailUnitMinor}
+                  compareAtMinor={item.compareAtUnitMinor}
+                  size="xl"
+                  fw={700}
+                  showBaseWhenConverted={false}
+                />
+              ) : (
+                <Text size="md" fw={600}>
+                  {t.dynamicPriceLabel}
+                </Text>
+              )}
+            </ProductCardPrice>
+          }
+        />
+      ))}
+    </ProductCardGrid>
   )
 }

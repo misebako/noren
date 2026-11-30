@@ -118,6 +118,7 @@ export interface NorenMessages {
     supportLabel: string
     announcementLabel: string
     itemCount: (count: number) => string
+    resultCount: (count: string) => string
     sortLabel: string
     sortFeatured: string
     sortPriceAsc: string
@@ -161,6 +162,7 @@ export interface NorenMessages {
       DIRECT: string
       MANUAL: string
     }
+    delivery: { instant: string; manual: string; supplier: string; backorder: string }
     optionalEmailLabel: string
     optionalEmailHint: string
     proceedToCheckout: string
@@ -222,6 +224,9 @@ export interface NorenMessages {
     browse: string
     viewCart: string
     remove: string
+    removed: (title: string) => string
+    undo: string
+    cancel: string
     removeConfiguredError: string
     addConfiguredError: string
     reQuote: string
@@ -337,6 +342,7 @@ export interface NorenMessages {
     amountColumn: string
     actionsColumn: string
     viewOrder: string
+    viewOrderFor: (title: string) => string
     statusLabel: Record<ResellerOrderState, string>
     fulfillmentModeLabel: string
     policyLabel: string

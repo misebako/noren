@@ -3,20 +3,14 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
-  ActionIcon,
   Alert,
   Anchor,
-  Box,
   Button,
   Checkbox,
   Divider,
-  EmptyState,
-  Flex,
-  Grid,
   Group,
   Loader,
   NumberInput,
-  Paper,
   Stack,
   Text,
   TextInput,
@@ -26,8 +20,17 @@ import type {
   ResellerCatalogResponse,
   ResellerLocale,
 } from '@misebako/sdk/schemas'
-import { ProductCover } from '@misebako/ui/product-gallery'
-import { ArrowLeft, ArrowRight, Check, CircleAlert, ShoppingCart, Trash2 } from 'lucide-react'
+import { EmptyStatePanel } from '@misebako/ui/catalog'
+import {
+  CartItemList,
+  CartLayout,
+  CartLine,
+  CartRemoveButton,
+  CartSummary,
+  CartUndoNotice,
+  PromoCodeInput,
+} from '@misebako/ui/cart'
+import { ArrowRight, ShoppingCart } from 'lucide-react'
 import { useCart } from '@/components/checkout/cart-provider'
 import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { usePromoPreview } from '@/components/checkout/use-promo-preview'
@@ -76,6 +79,7 @@ export function CartClient({
   const [removingQuoteId, setRemovingQuoteId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [lastRemoved, setLastRemoved] = useState<{ skuId: string; title: string; quantity: number } | null>(null)
 
   const { session: buyerSession } = useBuyer()
   const emailTouchedRef = useRef(false)
@@ -215,15 +219,16 @@ export function CartClient({
     return (
       <Stack gap="lg">
         <Title order={1}>{t.title}</Title>
-        <Paper withBorder p="xl">
-          <EmptyState icon={<ShoppingCart aria-hidden="true" />} title={t.empty} description={t.emptyHint}>
-            <EmptyState.Actions>
-              <Button component={Link} href="/products" variant="default">
-                {t.browse}
-              </Button>
-            </EmptyState.Actions>
-          </EmptyState>
-        </Paper>
+        <EmptyStatePanel
+          icon={<ShoppingCart aria-hidden="true" />}
+          title={t.empty}
+          description={t.emptyHint}
+          actions={
+            <Button component={Link} href="/products" variant="default">
+              {t.browse}
+            </Button>
+          }
+        />
       </Stack>
     )
   }
@@ -237,326 +242,277 @@ export function CartClient({
     <Stack gap="lg">
       <Title order={1}>{t.title}</Title>
 
-      {error && (
-        <Alert color="red" variant="light" role="alert">
-          {error}
-        </Alert>
+      {lastRemoved && (
+        <CartUndoNotice
+          message={t.removed(lastRemoved.title)}
+          undoLabel={t.undo}
+          onUndo={() => {
+            setQuantity(lastRemoved.skuId, lastRemoved.quantity)
+            setLastRemoved(null)
+            setError(null)
+          }}
+        />
       )}
 
-      <Grid gap={{ base: 'md', sm: 'xl' }}>
-        <Grid.Col span={{ base: 12, sm: 7, md: 8 }}>
-          <Stack component="section" aria-label={t.items} gap="md">
-            <Paper withBorder radius="md" px={{ base: 'md', md: 'lg' }}>
-              {totalSelectableCount > 0 && (
-                <>
-                  <Checkbox
-                    my="md"
-                    label={t.selectAll}
-                    checked={allSelected}
-                    indeterminate={totalSelectedCount > 0 && !allSelected}
-                    disabled={busy}
-                    onChange={e => toggleAll(e.currentTarget.checked)}
-                  />
-                  <Divider />
-                </>
-              )}
-
-              <Box component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
-                {configuredItems.map((ci, index) => {
-                  const key = `q:${ci.priceRequestId}`
-                  const expired = !currentCartQuote(ci, nowMs)
-                  const catalogItem = itemMap.get(ci.skuId)
-                  const imgs = catalogItem ? itemImages(catalogItem) : []
-                  const href = catalogItem ? productUrl(catalogItem) : `/products/${encodeURIComponent(ci.skuId)}`
-                  const replaceHref = `${href}${href.includes('?') ? '&' : '?'}replaceQuote=${encodeURIComponent(ci.priceRequestId)}`
-                  const expiryStr = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(ci.expiresAt))
-
-                  return (
-                    <li key={key}>
-                      {index > 0 && <Divider />}
-                      <Group py="md" align="start" wrap="nowrap" gap="sm">
-                        <Checkbox
-                          aria-label={t.select(ci.title)}
-                          checked={!expired && !uncheckedSet.has(key)}
-                          disabled={expired || busy}
-                          onChange={e => toggleKey(key, e.currentTarget.checked)}
-                        />
-                        <Box w={{ base: 60, md: 82 }} bdrs="sm" style={{ overflow: 'hidden', flexShrink: 0 }}>
-                          <ProductCover image={imgs[0]} title={ci.title} ratio={1} placeholderSrc={PLACEHOLDER} />
-                        </Box>
-                        <Stack flex={1} miw={0} gap="xs">
-                          <Flex gap={{ base: 2, xs: 'md' }} justify="space-between" align="start" direction={{ base: 'column', xs: 'row' }}>
-                            <Anchor component={Link} href={href} c="inherit" fw={600}>
-                              {ci.title}
-                            </Anchor>
-                            <OfferPriceText minor={ci.total} size="md" fw={700} align="flex-end" />
-                          </Flex>
-                          <Stack gap={2}>
-                            {ci.cartLabel && (
-                              <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
-                                {ci.cartLabel}
-                              </Text>
-                            )}
-                            {ci.accountMask && (
-                              <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                                {ci.accountMask}
-                              </Text>
-                            )}
-                            <Text size="xs" c={expired ? 'orange' : 'dimmed'}>
-                              {expired ? t.expiredBadge : t.validUntilLabel(expiryStr)}
-                            </Text>
-                          </Stack>
-                          <Group gap="xs">
-                            <Text size="sm" c="dimmed">{norenMessages[locale].orders.quantityText(1)}</Text>
-                            {catalogItem && (
-                              <Anchor component={Link} size="sm" href={replaceHref}>
-                                {t.reQuote}
-                              </Anchor>
-                            )}
-                            {confirmRemoveQuoteId === ci.priceRequestId ? (
-                              <Group gap="xs">
-                                <Button
-                                  size="xs"
-                                  variant="default"
-                                  disabled={busy || removingQuoteId === ci.priceRequestId}
-                                  onClick={() => setConfirmRemoveQuoteId(null)}
-                                >
-                                  {norenMessages[locale].account.cancel}
-                                </Button>
-                                <Button
-                                  size="xs"
-                                  color="red"
-                                  loading={removingQuoteId === ci.priceRequestId}
-                                  disabled={busy}
-                                  onClick={() => void handleRemoveConfigured(ci.priceRequestId)}
-                                >
-                                  {t.remove}
-                                </Button>
-                              </Group>
-                            ) : (
-                              <ActionIcon
-                                size="input-sm"
-                                variant="subtle"
-                                color="gray"
-                                aria-label={t.removeItemAria(ci.title)}
-                                disabled={busy || removingQuoteId !== null}
-                                onClick={() => setConfirmRemoveQuoteId(ci.priceRequestId)}
-                              >
-                                <Trash2 size={17} aria-hidden="true" />
-                              </ActionIcon>
-                            )}
-                          </Group>
-                        </Stack>
-                      </Group>
-                    </li>
-                  )
-                })}
-
-                {fixedRows.map(({ line, item, stale, maxQty, overLimit, subtotal }, index) => {
-                  const key = `s:${line.skuId}`
-                  const listIndex = configuredItems.length + index
-                  const available = maxQty > 0
-                  const stockHintId = `cart-stock-${index}`
-                  const imgs = item ? itemImages(item) : []
-                  const displayName = item ? itemDisplayName(item) : t.unavailable
-                  const variantName = item ? itemVariantTitle(item) : null
-                  const rowTitle = item && item.productName && variantName && variantName.trim().toLowerCase() !== item.productName.trim().toLowerCase()
-                    ? `${item.productName} - ${variantName}`
-                    : displayName
-                  return (
-                    <li key={key}>
-                      {listIndex > 0 && <Divider />}
-                      <Group py="md" align="start" wrap="nowrap" gap="sm">
-                        <Checkbox
-                          aria-label={t.select(rowTitle)}
-                          checked={available && !uncheckedSet.has(key)}
-                          disabled={!available || busy}
-                          onChange={e => toggleKey(key, e.currentTarget.checked)}
-                        />
-                        <Box w={{ base: 60, md: 82 }} bdrs="sm" style={{ overflow: 'hidden', flexShrink: 0 }}>
-                          <ProductCover image={imgs[0]} title={rowTitle} ratio={1} placeholderSrc={PLACEHOLDER} />
-                        </Box>
-                        <Stack flex={1} miw={0} gap="xs">
-                          <Flex gap={{ base: 2, xs: 'md' }} justify="space-between" align="start" direction={{ base: 'column', xs: 'row' }}>
-                            {item ? (
-                              <Anchor component={Link} href={productUrl(item)} c="inherit" fw={600}>
-                                {rowTitle}
-                              </Anchor>
-                            ) : (
-                              <Text fw={600} c="red">{rowTitle}</Text>
-                            )}
-                            {subtotal !== null ? (
-                              <OfferPriceText minor={subtotal.toString()} size="md" fw={700} align="flex-end" />
-                            ) : (
-                              <Text size="sm" c="dimmed">—</Text>
-                            )}
-                          </Flex>
-                          {item && stale && (
-                            <Text size="sm" c="orange">{storeT.stalePriceLabel}</Text>
-                          )}
-                          {item && !stale && !available && (
-                            <Text size="sm" c="dimmed">{isConfigurableItem(item) || item.retailUnitMinor === null ? t.unavailable : storeT.outOfStock}</Text>
-                          )}
-                          {overLimit && (
-                            <Text size="sm" c="red" id={stockHintId}>{t.maxStockHint(maxQty)}</Text>
-                          )}
-                          <Group gap="xs">
-                            <NumberInput
-                              min={1}
-                              max={Math.max(1, maxQty)}
-                              clampBehavior="none"
-                              value={line.quantity}
-                              disabled={!available || busy}
-                              w={96}
-                              size="sm"
-                              allowDecimal={false}
-                              allowNegative={false}
-                              aria-label={t.quantityAria(rowTitle)}
-                              aria-invalid={overLimit || undefined}
-                              aria-describedby={overLimit ? stockHintId : undefined}
-                              onChange={val => {
-                                const num = typeof val === 'number' ? val : Number(val)
-                                if (Number.isSafeInteger(num) && num >= 1) {
-                                  setQuantity(line.skuId, num)
-                                }
-                              }}
-                            />
-                            {overLimit && (
-                              <Button size="xs" variant="light" disabled={busy} onClick={() => setQuantity(line.skuId, maxQty)}>
-                                {t.adjustQuantity(maxQty)}
-                              </Button>
-                            )}
-                            <ActionIcon
-                              size="input-sm"
-                              variant="subtle"
-                              color="gray"
-                              aria-label={t.removeItemAria(rowTitle)}
-                              disabled={busy}
-                              onClick={() => remove(line.skuId)}
-                            >
-                              <Trash2 size={17} aria-hidden="true" />
-                            </ActionIcon>
-                          </Group>
-                        </Stack>
-                      </Group>
-                    </li>
-                  )
-                })}
-              </Box>
-            </Paper>
-            <Anchor component={Link} href="/products" size="sm" w="fit-content">
-              <Group gap={6}>
-                <ArrowLeft size={15} aria-hidden="true" />
-                {t.browse}
-              </Group>
-            </Anchor>
-          </Stack>
-        </Grid.Col>
-
-        <Grid.Col span={{ base: 12, sm: 5, md: 4 }}>
-          <Paper
-            component="aside"
-            aria-labelledby="cart-summary"
-            withBorder
-            radius="md"
-            p={{ base: 'md', md: 'lg' }}
-            pos={{ sm: 'sticky' }}
-            top="var(--mantine-spacing-lg)"
+      <CartLayout
+        LinkComponent={Link}
+        itemsLabel={t.items}
+        browseLabel={t.browse}
+        items={
+          <CartItemList
+            header={totalSelectableCount > 0 && (
+              <Checkbox
+                label={t.selectAll}
+                checked={allSelected}
+                indeterminate={totalSelectedCount > 0 && !allSelected}
+                disabled={busy}
+                onChange={e => toggleAll(e.currentTarget.checked)}
+              />
+            )}
           >
-            <form onSubmit={handleCheckout}>
-              <Stack gap="md">
-                <Group justify="space-between" align="baseline" gap="xs">
-                  <Title order={2} size="h3" id="cart-summary">{t.summary}</Title>
-                  <Text size="sm" c="dimmed">{t.count(totalUnits)}</Text>
-                </Group>
+            {configuredItems.map((ci, index) => {
+              const key = `q:${ci.priceRequestId}`
+              const expired = !currentCartQuote(ci, nowMs)
+              const catalogItem = itemMap.get(ci.skuId)
+              const imgs = catalogItem ? itemImages(catalogItem) : []
+              const href = catalogItem ? productUrl(catalogItem) : `/products/${encodeURIComponent(ci.skuId)}`
+              const replaceHref = `${href}${href.includes('?') ? '&' : '?'}replaceQuote=${encodeURIComponent(ci.priceRequestId)}`
+              const expiryStr = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(ci.expiresAt))
 
-                <Divider />
-
-                {effectiveTotalMinor === null ? (
-                  <Alert color="orange" variant="light" role="status">{t.reviewQuantities}</Alert>
-                ) : <NorenCheckoutAmounts
-                  calculator
-                  total={effectiveTotalMinor}
-                  currency={baseCurrency}
-                  reviewed={false}
-                  discount={promoPreviewState.value
-                    ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
-                    : undefined}
-                />}
-
-                <TextInput
-                  label={t.promoCodeLabel}
-                  placeholder={t.promoPlaceholder}
-                  maxLength={48}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={promoCodeInput}
-                  disabled={busy || selectedCheckoutItems.length === 0}
-                  error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
-                  description={promoPreviewState.loading ? t.checkingPromo : undefined}
-                  classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
-                  rightSection={
-                    promoHasError ? (
-                      <CircleAlert size={16} aria-hidden="true" />
-                    ) : promoVerified ? (
-                      <Check size={18} color="var(--mantine-color-teal-text)" aria-label={t.validPromo} role="img" />
-                    ) : undefined
+              return (
+                <CartLine
+                  key={key}
+                  index={index}
+                  image={imgs[0]}
+                  placeholderSrc={PLACEHOLDER}
+                  select={
+                    <Checkbox
+                      aria-label={t.select(ci.title)}
+                      checked={!expired && !uncheckedSet.has(key)}
+                      disabled={expired || busy}
+                      onChange={e => toggleKey(key, e.currentTarget.checked)}
+                    />
                   }
-                  onChange={e => {
-                    const val = e.currentTarget.value
-                    setPromoCodeInput(val)
-                    clearSavedPromo()
-                    savePromo(val)
-                    setError(null)
-                  }}
-                />
+                  title={
+                    <Anchor component={Link} href={href} c="inherit" fw={600}>
+                      {ci.title}
+                    </Anchor>
+                  }
+                  price={<OfferPriceText minor={ci.total} size="md" fw={700} align="flex-end" />}
+                >
+                  <Stack gap={2}>
+                    {ci.cartLabel && (
+                      <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                        {ci.cartLabel}
+                      </Text>
+                    )}
+                    {ci.accountMask && (
+                      <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                        {ci.accountMask}
+                      </Text>
+                    )}
+                    <Text size="xs" c={expired ? 'orange' : 'dimmed'}>
+                      {expired ? t.expiredBadge : t.validUntilLabel(expiryStr)}
+                    </Text>
+                  </Stack>
+                  <Group gap="xs">
+                    <Text size="sm" c="dimmed">{norenMessages[locale].orders.quantityText(1)}</Text>
+                    {catalogItem && (
+                      <Anchor component={Link} size="sm" href={replaceHref}>
+                        {t.reQuote}
+                      </Anchor>
+                    )}
+                    <CartRemoveButton
+                      label={t.removeItemAria(ci.title)}
+                      disabled={busy || (removingQuoteId !== null && removingQuoteId !== ci.priceRequestId)}
+                      onRemove={() => setConfirmRemoveQuoteId(ci.priceRequestId)}
+                      confirm={{
+                        confirming: confirmRemoveQuoteId === ci.priceRequestId,
+                        onCancel: () => setConfirmRemoveQuoteId(null),
+                        cancelLabel: t.cancel,
+                        removeLabel: t.remove,
+                        onConfirm: () => void handleRemoveConfigured(ci.priceRequestId),
+                        loading: removingQuoteId === ci.priceRequestId,
+                      }}
+                    />
+                  </Group>
+                </CartLine>
+              )
+            })}
 
+            {fixedRows.map(({ line, item, stale, maxQty, overLimit, subtotal }, index) => {
+              const key = `s:${line.skuId}`
+              const available = maxQty > 0
+              const stockHintId = `cart-stock-${index}`
+              const imgs = item ? itemImages(item) : []
+              const displayName = item ? itemDisplayName(item) : t.unavailable
+              const variantName = item ? itemVariantTitle(item) : null
+              const rowTitle = item && item.productName && variantName && variantName.trim().toLowerCase() !== item.productName.trim().toLowerCase()
+                ? `${item.productName} - ${variantName}`
+                : displayName
+              return (
+                <CartLine
+                  key={key}
+                  index={configuredItems.length + index}
+                  image={imgs[0]}
+                  placeholderSrc={PLACEHOLDER}
+                  select={
+                    <Checkbox
+                      aria-label={t.select(rowTitle)}
+                      checked={available && !uncheckedSet.has(key)}
+                      disabled={!available || busy}
+                      onChange={e => toggleKey(key, e.currentTarget.checked)}
+                    />
+                  }
+                  title={item ? (
+                    <Anchor component={Link} href={productUrl(item)} c="inherit" fw={600}>
+                      {rowTitle}
+                    </Anchor>
+                  ) : (
+                    <Text fw={600} c="red">{rowTitle}</Text>
+                  )}
+                  price={subtotal !== null ? (
+                    <OfferPriceText minor={subtotal.toString()} size="md" fw={700} align="flex-end" />
+                  ) : (
+                    <Text size="sm" c="dimmed">—</Text>
+                  )}
+                >
+                  {item && stale && (
+                    <Text size="sm" c="orange">{storeT.stalePriceLabel}</Text>
+                  )}
+                  {item && !stale && !available && (
+                    <Text size="sm" c="dimmed">{isConfigurableItem(item) || item.retailUnitMinor === null ? t.unavailable : storeT.outOfStock}</Text>
+                  )}
+                  {overLimit && (
+                    <Text size="sm" c="red" id={stockHintId}>{t.maxStockHint(maxQty)}</Text>
+                  )}
+                  <Group gap="xs">
+                    <NumberInput
+                      min={1}
+                      max={Math.max(1, maxQty)}
+                      clampBehavior="none"
+                      value={line.quantity}
+                      disabled={!available || busy}
+                      w={96}
+                      size="sm"
+                      allowDecimal={false}
+                      allowNegative={false}
+                      aria-label={t.quantityAria(rowTitle)}
+                      aria-invalid={overLimit || undefined}
+                      aria-describedby={overLimit ? stockHintId : undefined}
+                      onChange={val => {
+                        const num = typeof val === 'number' ? val : Number(val)
+                        if (Number.isSafeInteger(num) && num >= 1) {
+                          setQuantity(line.skuId, num)
+                          setLastRemoved(null)
+                        }
+                      }}
+                    />
+                    {overLimit && (
+                      <Button size="xs" variant="light" disabled={busy} onClick={() => setQuantity(line.skuId, maxQty)}>
+                        {t.adjustQuantity(maxQty)}
+                      </Button>
+                    )}
+                    <CartRemoveButton
+                      label={t.removeItemAria(rowTitle)}
+                      disabled={busy}
+                      onRemove={() => {
+                        setLastRemoved({ skuId: line.skuId, title: rowTitle, quantity: line.quantity })
+                        remove(line.skuId)
+                      }}
+                    />
+                  </Group>
+                </CartLine>
+              )
+            })}
+          </CartItemList>
+        }
+        summary={
+          <form onSubmit={handleCheckout}>
+            <CartSummary title={t.summary} count={t.count(totalUnits)}>
+              <PromoCodeInput
+                label={t.promoCodeLabel}
+                placeholder={t.promoPlaceholder}
+                value={promoCodeInput}
+                disabled={busy || selectedCheckoutItems.length === 0}
+                error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
+                checking={promoPreviewState.loading}
+                checkingLabel={t.checkingPromo}
+                verified={promoVerified}
+                verifiedLabel={t.validPromo}
+                onChange={val => {
+                  setPromoCodeInput(val)
+                  clearSavedPromo()
+                  savePromo(val)
+                  setError(null)
+                }}
+              />
+
+              <TextInput
+                type="email"
+                label={prodT.optionalEmailLabel}
+                description={prodT.optionalEmailHint}
+                placeholder={norenMessages[locale].orders.emailPlaceholder}
+                value={email}
+                onChange={e => {
+                  const val = e.currentTarget.value
+                  emailTouchedRef.current = true
+                  setEmail(val)
+                  saveCartDraftEmail(val)
+                }}
+                maxLength={254}
+                disabled={busy}
+              />
+
+              {catalog.store.affiliateEnabled && (
                 <TextInput
-                  type="email"
-                  label={prodT.optionalEmailLabel}
-                  description={prodT.optionalEmailHint}
-                  placeholder={norenMessages[locale].orders.emailPlaceholder}
-                  value={email}
-                  onChange={e => {
-                    const val = e.currentTarget.value
-                    emailTouchedRef.current = true
-                    setEmail(val)
-                    saveCartDraftEmail(val)
-                  }}
-                  maxLength={254}
+                  label={t.referralCodeLabel}
+                  placeholder={t.referralPlaceholder}
+                  description={
+                    initialReferralCode && referralCode.trim().toUpperCase() === initialReferralCode
+                      ? t.referralAppliedNote(initialReferralCode)
+                      : undefined
+                  }
+                  value={referralCode}
+                  onChange={e => setReferralCode(e.currentTarget.value)}
+                  maxLength={64}
                   disabled={busy}
                 />
+              )}
 
-                {catalog.store.affiliateEnabled && (
-                  <TextInput
-                    label={t.referralCodeLabel}
-                    placeholder={t.referralPlaceholder}
-                    description={
-                      initialReferralCode && referralCode.trim().toUpperCase() === initialReferralCode
-                        ? t.referralAppliedNote(initialReferralCode)
-                        : undefined
-                    }
-                    value={referralCode}
-                    onChange={e => setReferralCode(e.currentTarget.value)}
-                    maxLength={32}
-                    disabled={busy}
-                  />
-                )}
+              <Divider />
 
-                <Button
-                  type="submit"
-                  fullWidth
-                  loading={busy}
-                  disabled={selectedCheckoutItems.length === 0 || checkoutBlockedByPromo}
-                  rightSection={<ArrowRight size={16} aria-hidden />}
-                >
-                  {busy ? t.checkoutBusy : t.checkout}
-                </Button>
-              </Stack>
-            </form>
-          </Paper>
-        </Grid.Col>
-      </Grid>
+              {effectiveTotalMinor === null ? (
+                <Alert color="orange" variant="light" role="status">{t.reviewQuantities}</Alert>
+              ) : <NorenCheckoutAmounts
+                calculator
+                total={effectiveTotalMinor}
+                currency={baseCurrency}
+                reviewed={false}
+                discount={promoPreviewState.value
+                  ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
+                  : undefined}
+              />}
+
+              {error && (
+                <Alert color="red" variant="light" role="alert">
+                  {error}
+                </Alert>
+              )}
+
+              <Button
+                type="submit"
+                fullWidth
+                loading={busy}
+                disabled={selectedCheckoutItems.length === 0 || checkoutBlockedByPromo}
+                rightSection={<ArrowRight size={16} aria-hidden />}
+              >
+                {busy ? t.checkoutBusy : t.checkout}
+              </Button>
+            </CartSummary>
+          </form>
+        }
+      />
 
       {missingRate && (
         <Text size="sm" c="dimmed">

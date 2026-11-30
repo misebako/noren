@@ -34,7 +34,7 @@ export default async function StorefrontPage({
   const storeT = norenMessages[locale].storefront
 
   return (
-    <Stack gap="xl">
+    <Stack gap="clamp(var(--mantine-spacing-xl), 4vw, 3rem)">
       <HomeHero
         locale={locale}
         store={result.catalog.store}

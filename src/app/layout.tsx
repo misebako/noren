@@ -2,10 +2,9 @@ import type { Metadata } from 'next'
 import { Suspense, type ReactNode } from 'react'
 import '@mantine/core/styles.css'
 import '@misebako/ui/styles.css'
-import './style.css'
 import { ColorSchemeScript, mantineHtmlProps } from '@mantine/core'
 import { AppearanceProvider } from '@misebako/ui/appearance-provider'
-import { norenTheme } from '@misebako/ui/theme'
+import { misebakoTheme } from '@misebako/ui/theme'
 import { CartProvider } from '@/components/checkout/cart-provider'
 import { DisplayPricesProvider } from '@/components/layout/display-currency'
 import { NorenAppShell } from '@/components/layout/noren-shell'
@@ -43,7 +42,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={prefs.locale} {...mantineHtmlProps}>
       <head><ColorSchemeScript defaultColorScheme="auto" /></head>
       <body>
-        <AppearanceProvider theme={norenTheme} legacyCookieName="noren_scheme">
+        <AppearanceProvider theme={misebakoTheme} legacyCookieName="noren_scheme">
           <Suspense fallback={null}>
             <RouteProgress label={norenMessages[prefs.locale].nav.loadingPage} />
           </Suspense>

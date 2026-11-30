@@ -281,7 +281,7 @@ export function OrderDetailClient({
           )}
 
           {credentialSuccess && (
-            <Alert color="teal" variant="light">
+            <Alert color="teal" variant="light" role="status">
               {credentialSuccess}
             </Alert>
           )}

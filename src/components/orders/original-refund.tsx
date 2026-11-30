@@ -84,10 +84,10 @@ export function OriginalRefund({ id, locale, status, refresh }: { id: string; lo
         onChange={event => setAmount(event.currentTarget.value)} />
       {valid && <Text size="sm">{text.wire}: {formatMoney(output, wireCurrency, locale)}</Text>}</>}
     {action === 'withdraw' && <Text size="sm">{text.withdrawHint}</Text>}
-    <Group gap="xs">{action ? <><Button disabled={busy} variant="default" onClick={() => setAction(null)}>{norenMessages[locale].account.cancel}</Button>
-      <Button loading={busy} disabled={action === 'request' && !valid} onClick={() => void submit()}>{action === 'request' ? details.closesOrder ? text.closeRequest : text.request : text.withdraw}</Button></> :
+    <Group gap="xs">{action ? <><Button disabled={busy} variant="default" onClick={() => setAction(null)}>{norenMessages[locale].region.back}</Button>
+      <Button color="red" loading={busy} disabled={action === 'request' && !valid} onClick={() => void submit()}>{action === 'request' ? details.closesOrder ? text.closeRequest : text.request : text.withdraw}</Button></> :
       BigInt(available) > 0n ? <Button variant="light" onClick={() => { setAmount(decimalAmount(BigInt(available), currency)); setAction('request') }}>{text.request}</Button> :
-      details.state === 'PENDING' ? <Button variant="default" onClick={() => setAction('withdraw')}>{text.withdraw}</Button> : null}</Group>
-    {error && <Alert color="red">{error}</Alert>}
+      details.state === 'PENDING' ? <Button variant="light" onClick={() => setAction('withdraw')}>{text.withdraw}</Button> : null}</Group>
+    {error && <Alert color="red" role="alert">{error}</Alert>}
   </Stack>
 }

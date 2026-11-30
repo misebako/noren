@@ -19,7 +19,8 @@ import type {
   ResellerQuotedSnapshot,
 } from '@misebako/sdk/schemas'
 import { QuoteFormFields } from '@misebako/ui/quote-fields'
-import { ArrowRight, Check, CircleAlert, RefreshCw, ShoppingCart } from 'lucide-react'
+import { PromoCodeInput } from '@misebako/ui/cart'
+import { ArrowRight, RefreshCw, ShoppingCart } from 'lucide-react'
 import { useCart } from '@/components/checkout/cart-provider'
 import { NorenQuoteSummaryCard } from '@/components/checkout/checkout-amounts'
 import { usePromoPreview } from '@/components/checkout/use-promo-preview'
@@ -413,26 +414,17 @@ export function QuoteCheckoutModal({
               : undefined}
           />
 
-          <TextInput
+          <PromoCodeInput
             label={cartT.promoCodeLabel}
             placeholder={cartT.promoPlaceholder}
-            maxLength={48}
-            autoComplete="off"
-            spellCheck={false}
             value={promoCodeInput}
             disabled={isBusy}
             error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
-            description={promoPreviewState.loading ? cartT.checkingPromo : undefined}
-            classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
-            rightSection={
-              promoHasError ? (
-                <CircleAlert size={16} aria-hidden="true" />
-              ) : promoVerified ? (
-                <Check size={18} color="var(--mantine-color-teal-text)" aria-label={cartT.validPromo} role="img" />
-              ) : undefined
-            }
-            onChange={e => {
-              const val = e.currentTarget.value
+            checking={promoPreviewState.loading}
+            checkingLabel={cartT.checkingPromo}
+            verified={promoVerified}
+            verifiedLabel={cartT.validPromo}
+            onChange={val => {
               setPromoCodeInput(val)
               if (!val.trim()) clearSavedPromo()
               setError(null)
@@ -464,7 +456,7 @@ export function QuoteCheckoutModal({
               }
               value={referralCode}
               onChange={e => setReferralCode(e.currentTarget.value)}
-              maxLength={32}
+              maxLength={64}
               disabled={isBusy}
             />
           )}

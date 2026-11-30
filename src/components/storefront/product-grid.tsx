@@ -3,25 +3,17 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Badge,
-  Button,
-  Checkbox,
-  CloseButton,
-  EmptyState,
-  Flex,
-  Grid,
-  Group,
-  NativeSelect,
-  NavLink,
-  Paper,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from '@mantine/core'
+import { Button, Checkbox, NativeSelect, Text } from '@mantine/core'
 import type { ResellerCatalogResponse, ResellerLocale } from '@misebako/sdk/schemas'
-import { ArrowRight, PackageOpen, Search } from 'lucide-react'
+import { PackageOpen } from 'lucide-react'
+import {
+  CatalogHeader,
+  CatalogLayout,
+  CatalogSearchInput,
+  CategorySidebar,
+  EmptyStatePanel,
+  FeaturedSection,
+} from '@misebako/ui/catalog'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { norenMessages } from '@/i18n'
 import { isAvailableForOrder, isOfferStale, representatives } from '@/shared/catalog'
@@ -48,33 +40,18 @@ export function HomeProducts({
   }, [catalog.items])
 
   return (
-    <Stack gap="lg">
-      <Group justify="space-between" align="center">
-        <Title order={2}>{t.featured}</Title>
-        <Button
-          component={Link}
-          href="/products"
-          variant="subtle"
-          rightSection={<ArrowRight size={16} aria-hidden="true" />}
-        >
-          {t.viewAll}
-        </Button>
-      </Group>
-
+    <FeaturedSection LinkComponent={Link} id="featured-products" title={t.featured} viewAllHref="/products" viewAllLabel={t.viewAll}>
       {featured.length === 0 ? (
-        <Paper withBorder p="xl">
-          <EmptyState
-            icon={<PackageOpen aria-hidden="true" />}
-            title={t.emptyFeatured}
-            description={t.emptyCatalogHint}
-          >
-            <EmptyState.Actions>
-              <Button component={Link} href="/help" variant="default">
-                {t.heroSecondaryCta}
-              </Button>
-            </EmptyState.Actions>
-          </EmptyState>
-        </Paper>
+        <EmptyStatePanel
+          icon={<PackageOpen aria-hidden="true" />}
+          title={t.emptyFeatured}
+          description={t.emptyCatalogHint}
+          actions={
+            <Button component={Link} href="/products" variant="default">
+              {t.viewAll}
+            </Button>
+          }
+        />
       ) : (
         <>
           <ProductCards items={featured} locale={locale} headingOrder={3} />
@@ -85,7 +62,7 @@ export function HomeProducts({
           )}
         </>
       )}
-    </Stack>
+    </FeaturedSection>
   )
 }
 
@@ -168,7 +145,7 @@ export function ProductDirectory({
     })
   }, [catalog.items, selectedCategory, inStockOnly, nowMs, search, sortBy])
 
-  function syncUrl(next: { category?: string | null; q?: string; sort?: ProductSort; inStock?: boolean }) {
+  function productsHref(next: { category?: string | null; q?: string; sort?: ProductSort; inStock?: boolean }) {
     const params = new URLSearchParams()
     const cat = next.category !== undefined ? next.category : selectedCategory
     const term = (next.q !== undefined ? next.q : search).trim()
@@ -179,12 +156,11 @@ export function ProductDirectory({
     if (nextSort !== 'featured') params.set('sort', nextSort)
     if (stock) params.set('inStock', '1')
     const qs = params.toString()
-    router.replace(qs ? `/products?${qs}` : '/products', { scroll: false })
+    return qs ? `/products?${qs}` : '/products'
   }
 
-  function updateCategory(slug: string | null) {
-    setSelectedCategory(slug)
-    syncUrl({ category: slug })
+  function syncUrl(next: { category?: string | null; q?: string; sort?: ProductSort; inStock?: boolean }) {
+    router.replace(productsHref(next), { scroll: false })
   }
 
   function handleClear() {
@@ -199,136 +175,107 @@ export function ProductDirectory({
   const activeCategoryName = catalog.categories.find(cat => cat.slug === selectedCategory)?.name
 
   return (
-    <Grid gap={{ base: 'lg', sm: 'xl' }}>
-      {hasCategories && (
-        <Grid.Col span={{ base: 12, sm: 3 }}>
-          <Stack
-            component="aside"
-            aria-labelledby="category-title"
-            gap="xs"
-            pos={{ sm: 'sticky' }}
-            top="var(--mantine-spacing-lg)"
-          >
-            <Text id="category-title" size="sm" fw={600} c="dimmed">
-              {t.categories}
-            </Text>
-            <Flex
-              component="nav"
-              aria-label={t.categories}
-              gap={4}
-              direction={{ base: 'row', sm: 'column' }}
-              wrap={{ base: 'wrap', sm: 'nowrap' }}
-              style={{ overflowY: 'auto', scrollbarGutter: 'stable' }}
-              mah={{ sm: '75dvh' }}
-            >
-              <NavLink
-                label={t.allCategories}
-                active={selectedCategory === null}
-                aria-current={selectedCategory === null ? 'page' : undefined}
-                w={{ base: 'max-content', sm: '100%' }}
-                bdrs="sm"
-                onClick={() => updateCategory(null)}
-              />
-              {catalog.categories.map(cat => (
-                <NavLink
-                  key={cat.slug}
-                  label={cat.name}
-                  active={selectedCategory === cat.slug}
-                  aria-current={selectedCategory === cat.slug ? 'page' : undefined}
-                  w={{ base: 'max-content', sm: '100%' }}
-                  bdrs="sm"
-                  onClick={() => updateCategory(cat.slug)}
-                />
-              ))}
-            </Flex>
-          </Stack>
-        </Grid.Col>
+    <CatalogLayout
+      sidebar={hasCategories && (
+        <CategorySidebar
+          LinkComponent={Link}
+          linkProps={{ scroll: false }}
+          title={t.categories}
+          links={[{ slug: null, name: t.allCategories }, ...catalog.categories].map(cat => ({
+            key: cat.slug ?? '',
+            label: cat.name,
+            href: productsHref({ category: cat.slug }),
+            active: selectedCategory === cat.slug,
+            onClick: () => setSelectedCategory(cat.slug),
+          }))}
+        />
       )}
+    >
+      <CatalogHeader
+        title={activeCategoryName ?? norenMessages[locale].nav.products}
+        resultText={t.resultCount(filteredItems.length.toLocaleString(locale))}
+        controls={
+          <>
+            <Checkbox
+              label={t.inStockOnly}
+              checked={inStockOnly}
+              onChange={e => {
+                const checked = e.currentTarget.checked
+                setInStockOnly(checked)
+                syncUrl({ inStock: checked })
+              }}
+            />
+            <NativeSelect
+              aria-label={t.sortLabel}
+              size="sm"
+              value={sortBy}
+              onChange={e => {
+                const val = e.currentTarget.value as ProductSort
+                setSortBy(val)
+                syncUrl({ sort: val })
+              }}
+              data={[
+                { value: 'featured', label: t.sortFeatured },
+                { value: 'price_asc', label: t.sortPriceAsc },
+                { value: 'price_desc', label: t.sortPriceDesc },
+              ]}
+            />
+          </>
+        }
+        search={
+          <form
+            action="/products"
+            role="search"
+            className="misebako-catalog-search"
+            onSubmit={e => {
+              e.preventDefault()
+              syncUrl({})
+            }}
+          >
+            {selectedCategory && <input type="hidden" name="category" value={selectedCategory} />}
+            {sortBy !== 'featured' && <input type="hidden" name="sort" value={sortBy} />}
+            {inStockOnly && <input type="hidden" name="inStock" value="1" />}
+            <CatalogSearchInput
+              value={search}
+              onChange={setSearch}
+              label={t.searchAction}
+              placeholder={t.searchPlaceholder}
+              clearLabel={t.clearSearch}
+            />
+          </form>
+        }
+      />
 
-      <Grid.Col span={{ base: 12, sm: hasCategories ? 9 : 12 }}>
-        <Stack component="section" aria-labelledby="products-title" gap="lg">
-          <Flex justify="space-between" align={{ sm: 'center' }} gap="sm" direction={{ base: 'column', sm: 'row' }}>
-            <Group gap="xs">
-              <Title order={1} id="products-title">
-                {activeCategoryName ?? norenMessages[locale].nav.products}
-              </Title>
-              <Badge variant="light">{filteredItems.length}</Badge>
-            </Group>
-            <Group gap="sm" align="center" wrap="wrap">
-              <Checkbox
-                label={t.inStockOnly}
-                checked={inStockOnly}
-                onChange={e => {
-                  const checked = e.currentTarget.checked
-                  setInStockOnly(checked)
-                  syncUrl({ inStock: checked })
-                }}
-              />
-              <NativeSelect
-                aria-label={t.sortLabel}
-                size="sm"
-                value={sortBy}
-                onChange={e => {
-                  const val = e.currentTarget.value as ProductSort
-                  setSortBy(val)
-                  syncUrl({ sort: val })
-                }}
-                data={[
-                  { value: 'featured', label: t.sortFeatured },
-                  { value: 'price_asc', label: t.sortPriceAsc },
-                  { value: 'price_desc', label: t.sortPriceDesc },
-                ]}
-              />
-              <TextInput
-                type="search"
-                aria-label={t.searchPlaceholder}
-                placeholder={t.searchPlaceholder}
-                leftSection={<Search size={16} aria-hidden="true" />}
-                rightSection={search ? <CloseButton onClick={() => setSearch('')} aria-label={t.clearSearch} /> : null}
-                value={search}
-                onChange={e => setSearch(e.currentTarget.value)}
-                maxLength={120}
-              />
-            </Group>
-          </Flex>
-
-          {filteredItems.length === 0 ? (
-            <Paper withBorder p="xl">
-              <EmptyState
-                icon={<PackageOpen aria-hidden="true" />}
-                withIndicatorBackground
-                title={
-                  catalog.items.length
-                    ? (search.trim() ? t.noSearchMatchesFor(search.trim()) : t.noSearchMatches)
-                    : t.emptyCatalog
-                }
-                description={!catalog.items.length ? t.emptyCatalogHint : undefined}
-              >
-                <EmptyState.Actions>
-                  {catalog.items.length > 0 ? (
-                    <Button variant="default" onClick={handleClear}>
-                      {t.clearFilters}
-                    </Button>
-                  ) : (
-                    <Button component={Link} href="/help" variant="default">
-                      {t.heroSecondaryCta}
-                    </Button>
-                  )}
-                </EmptyState.Actions>
-              </EmptyState>
-            </Paper>
+      {filteredItems.length === 0 ? (
+        <EmptyStatePanel
+          icon={<PackageOpen aria-hidden="true" />}
+          withIndicatorBackground
+          title={
+            catalog.items.length
+              ? (search.trim() ? t.noSearchMatchesFor(search.trim()) : t.noSearchMatches)
+              : t.emptyCatalog
+          }
+          description={!catalog.items.length ? t.emptyCatalogHint : undefined}
+          actions={catalog.items.length > 0 ? (
+            <Button variant="default" onClick={handleClear}>
+              {t.clearFilters}
+            </Button>
           ) : (
-            <>
-              <ProductCards items={filteredItems} locale={locale} compact headingOrder={2} />
-              {missingRate && (
-                <Text size="sm" c="dimmed">
-                  {regionT.missingRate(currency, baseCurrency)}
-                </Text>
-              )}
-            </>
+            <Button component={Link} href="/help" variant="default">
+              {t.heroSecondaryCta}
+            </Button>
           )}
-        </Stack>
-      </Grid.Col>
-    </Grid>
+        />
+      ) : (
+        <>
+          <ProductCards items={filteredItems} locale={locale} compact headingOrder={2} />
+          {missingRate && (
+            <Text size="sm" c="dimmed">
+              {regionT.missingRate(currency, baseCurrency)}
+            </Text>
+          )}
+        </>
+      )}
+    </CatalogLayout>
   )
 }

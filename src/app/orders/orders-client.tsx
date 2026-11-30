@@ -11,13 +11,11 @@ import {
   CloseButton,
   CopyButton,
   DataList,
-  EmptyState,
   Group,
   Loader,
   NativeSelect,
   Paper,
   Stack,
-  Table,
   Text,
   TextInput,
   Title,
@@ -29,6 +27,8 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { isAwaitingInput, orderStateColor } from '@misebako/ui/order-status'
+import { EmptyStatePanel } from '@misebako/ui/catalog'
+import { OrderTable } from '@misebako/ui/order-table'
 import { CheckoutLink, PendingCheckoutTable } from '@misebako/ui/pending-checkout-table'
 import { BookOpen, Check, Copy, LogOut, Search, Trash2 } from 'lucide-react'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
@@ -286,9 +286,10 @@ export function OrdersClient({
           </form>
 
           {hasOpenOrders && (
-            <Alert variant="light" icon={<Loader size={15} />}>
-              {t.pollingLiveLabel}
-            </Alert>
+            <Group gap={6} role="status">
+              <Loader size={12} aria-hidden="true" />
+              <Text size="xs" c="dimmed">{t.pollingLiveLabel}</Text>
+            </Group>
           )}
 
           {loadError && (
@@ -304,15 +305,16 @@ export function OrdersClient({
 
           {ordersData.orders.length === 0 && !activeSearchOrderId ? (
             !ordersData.pendingCheckouts?.length && (
-              <Paper withBorder radius="md" p="xl">
-                <EmptyState icon={<BookOpen aria-hidden="true" />} title={t.emptyOrders} description={t.emptyOrdersHint}>
-                  <EmptyState.Actions>
-                    <Button component={Link} href="/products" variant="default" size="xs">
-                      {t.browse}
-                    </Button>
-                  </EmptyState.Actions>
-                </EmptyState>
-              </Paper>
+              <EmptyStatePanel
+                icon={<BookOpen aria-hidden="true" />}
+                title={t.emptyOrders}
+                description={t.emptyOrdersHint}
+                actions={
+                  <Button component={Link} href="/products" variant="default">
+                    {t.browse}
+                  </Button>
+                }
+              />
             )
           ) : (
             <Stack gap="sm">
@@ -336,121 +338,103 @@ export function OrdersClient({
               </Group>
 
               {filteredOrders.length === 0 ? (
-                <Paper withBorder radius="md" p="xl">
-                  <EmptyState
-                    icon={<BookOpen aria-hidden="true" />}
-                    title={activeSearchOrderId ? t.noOrdersMatchFor(activeSearchOrderId) : t.noOrdersMatch}
-                  >
-                    <EmptyState.Actions>
-                      <Button
-                        variant="default"
-                        size="xs"
-                        onClick={() => {
-                          setStatusFilter('all')
-                          if (activeSearchOrderId) void handleResetSearch()
-                        }}
-                      >
-                        {t.clearFilter}
-                      </Button>
-                    </EmptyState.Actions>
-                  </EmptyState>
-                </Paper>
+                <EmptyStatePanel
+                  icon={<BookOpen aria-hidden="true" />}
+                  title={activeSearchOrderId ? t.noOrdersMatchFor(activeSearchOrderId) : t.noOrdersMatch}
+                  actions={
+                    <Button
+                      variant="default"
+                      onClick={() => {
+                        setStatusFilter('all')
+                        if (activeSearchOrderId) void handleResetSearch()
+                      }}
+                    >
+                      {t.clearFilter}
+                    </Button>
+                  }
+                />
               ) : (
-                <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-                  <Table horizontalSpacing="md" verticalSpacing="sm">
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th>{t.productLabel}</Table.Th>
-                        <Table.Th visibleFrom="sm">{t.amountColumn}</Table.Th>
-                        <Table.Th visibleFrom="sm">{t.statusColumn}</Table.Th>
-                        <Table.Th ta="end">{t.actionsColumn}</Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {filteredOrders.map(order => (
-                        <Table.Tr key={order.id}>
-                          <Table.Td>
-                            <Stack gap={2}>
-                              <Group gap={6} wrap="wrap">
-                                <Anchor component={Link} href={`/orders/${order.id}`} fw={600} size="sm">
-                                  {order.title}
-                                </Anchor>
-                                {isAwaitingInput(order) && (
-                                  <Badge variant="light" color="orange" size="sm">
-                                    {t.needsInputBadge}
-                                  </Badge>
-                                )}
-                              </Group>
-                              <Text size="xs" c="dimmed">
-                                <time dateTime={order.createdAt} suppressHydrationWarning>
-                                  {new Intl.DateTimeFormat(locale, {
-                                    dateStyle: 'medium',
-                                    timeStyle: 'short',
-                                  }).format(new Date(order.createdAt))}
-                                </time>
-                                {' · '}
-                                {t.quantityText(order.quantity)}
-                                {order.cartLabel ? ` · ${order.cartLabel}` : ''}
-                                {order.accountMask ? ` · ${order.accountMask}` : ''}
-                              </Text>
-                              <Group gap={6} wrap="wrap" hiddenFrom="sm">
-                                <OfferPriceText
-                                  minor={order.totalMinor}
-                                  currency={order.currency}
-                                  size="sm"
-                                  fw={400}
-                                  showBaseWhenConverted={false}
-                                />
-                                <Text size="xs" c="dimmed">/</Text>
-                                <Text size="sm" c="dimmed">{t.statusLabel[order.status]}</Text>
-                                {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
-                                  <Badge variant="light" color="gray" size="xs">
-                                    {t.cancelRequestedBadge}
-                                  </Badge>
-                                )}
-                                {order.refundState === 'REQUESTED' && (
-                                  <Badge variant="light" color="orange" size="xs">
-                                    {t.refundRequested}
-                                  </Badge>
-                                )}
-                              </Group>
-                            </Stack>
-                          </Table.Td>
-                          <Table.Td visibleFrom="sm">
-                            <OfferPriceText minor={order.totalMinor} currency={order.currency} size="sm" fw={400} />
-                          </Table.Td>
-                          <Table.Td visibleFrom="sm">
-                            <Group gap={6} wrap="wrap">
-                              <Badge variant="light" color={orderStateColor(order.status)}>
-                                {t.statusLabel[order.status]}
-                              </Badge>
-                              {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
-                                <Badge variant="light" color="gray" size="xs">
-                                  {t.cancelRequestedBadge}
-                                </Badge>
-                              )}
-                              {order.refundState === 'REQUESTED' && (
-                                <Badge variant="light" color="orange" size="xs">
-                                  {t.refundRequested}
-                                </Badge>
-                              )}
-                            </Group>
-                          </Table.Td>
-                          <Table.Td ta="end">
-                            <Button
-                              component={Link}
-                              href={`/orders/${order.id}`}
-                              variant={isAwaitingInput(order) ? 'light' : 'default'}
-                              color={isAwaitingInput(order) ? 'orange' : undefined}
-                            >
-                              {t.viewOrder}
-                            </Button>
-                          </Table.Td>
-                        </Table.Tr>
-                      ))}
-                    </Table.Tbody>
-                  </Table>
-                </Paper>
+                <OrderTable
+                  label={t.title}
+                  headers={{ product: t.productLabel, amount: t.amountColumn, status: t.statusColumn, actions: t.actionsColumn }}
+                  rows={filteredOrders.map(order => {
+                    const flags = (
+                      <>
+                        {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
+                          <Badge variant="light" color="gray" size="xs">
+                            {t.cancelRequestedBadge}
+                          </Badge>
+                        )}
+                        {order.refundState === 'REQUESTED' && (
+                          <Badge variant="light" color="orange" size="xs">
+                            {t.refundRequested}
+                          </Badge>
+                        )}
+                      </>
+                    )
+                    return {
+                      key: order.id,
+                      title: (
+                        <Anchor component={Link} href={`/orders/${order.id}`} fw={600} size="sm">
+                          {order.title}
+                        </Anchor>
+                      ),
+                      badges: isAwaitingInput(order) && (
+                        <Badge variant="light" color="orange" size="sm">
+                          {t.needsInputBadge}
+                        </Badge>
+                      ),
+                      meta: (
+                        <>
+                          <time dateTime={order.createdAt} suppressHydrationWarning>
+                            {new Intl.DateTimeFormat(locale, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            }).format(new Date(order.createdAt))}
+                          </time>
+                          {' · '}
+                          {t.quantityText(order.quantity)}
+                          {order.cartLabel ? ` · ${order.cartLabel}` : ''}
+                          {order.accountMask ? ` · ${order.accountMask}` : ''}
+                        </>
+                      ),
+                      compactSummary: (
+                        <>
+                          <OfferPriceText
+                            minor={order.totalMinor}
+                            currency={order.currency}
+                            size="sm"
+                            fw={400}
+                            showBaseWhenConverted={false}
+                          />
+                          <Text size="xs" c="dimmed">/</Text>
+                          <Text size="sm" c="dimmed">{t.statusLabel[order.status]}</Text>
+                          {flags}
+                        </>
+                      ),
+                      amount: <OfferPriceText minor={order.totalMinor} currency={order.currency} size="sm" fw={400} />,
+                      status: (
+                        <>
+                          <Badge variant="light" color={orderStateColor(order.status)}>
+                            {t.statusLabel[order.status]}
+                          </Badge>
+                          {flags}
+                        </>
+                      ),
+                      action: (
+                        <Button
+                          component={Link}
+                          href={`/orders/${order.id}`}
+                          variant={isAwaitingInput(order) ? 'light' : 'default'}
+                          color={isAwaitingInput(order) ? 'orange' : undefined}
+                          aria-label={t.viewOrderFor(order.title)}
+                        >
+                          {t.viewOrder}
+                        </Button>
+                      ),
+                    }
+                  })}
+                />
               )}
             </Stack>
           )}

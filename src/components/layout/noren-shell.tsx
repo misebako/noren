@@ -5,15 +5,12 @@ import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import {
   ActionIcon,
-  Anchor,
   Avatar,
   Box,
   Button,
   Container,
-  Divider,
   EmptyState,
   Flex,
-  Grid,
   Group,
   Menu,
   Paper,
@@ -25,6 +22,14 @@ import { useMounted } from '@mantine/hooks'
 import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
 import { AlertTriangle, CircleUserRound, KeyRound, LogIn, LogOut, ReceiptText, RefreshCw } from 'lucide-react'
+import {
+  navCurrent,
+  SkipLink,
+  StoreFooter,
+  StoreHeader,
+  StoreNotice,
+  type StoreFooterGroup,
+} from '@misebako/ui/store-chrome'
 import { CartLink } from '@/components/checkout/cart-provider'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { norenMessages } from '@/i18n'
@@ -134,13 +139,10 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
     { href: '/products', label: nav.products },
     { href: '/help', label: nav.help },
     { href: '/about', label: nav.about },
-  ]
+  ].map(link => ({ ...link, current: navCurrent(pathname, link.href) }))
 
   const activeSocials = activeSocialLinks(store?.socialLinks)
-  const footerGroups: Array<{
-    title: string
-    links: Array<{ href: string; label: string; external?: boolean }>
-  }> = [
+  const footerGroups: StoreFooterGroup[] = [
     {
       title: footer.shop,
       links: [
@@ -167,87 +169,30 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
 
   return (
     <Flex direction="column" mih="100dvh">
-      <Button component="a" href="#main-content" className="skip-link">
-        {nav.skip}
-      </Button>
+      <SkipLink href="#main-content">{nav.skip}</SkipLink>
 
       {store?.notice && pathname !== '/account' && !pathname.startsWith('/orders') && (
-        <Paper
-          component="aside"
-          role="note"
-          aria-label={norenMessages[locale].storefront.announcementLabel}
-          radius={0}
-          bg="var(--mantine-primary-color-light)"
-        >
-          <Container size="lg" py="xs">
-            <Text size="sm" style={{ whiteSpace: 'pre-line' }}>
-              {store.notice}
-            </Text>
-          </Container>
-        </Paper>
+        <StoreNotice label={norenMessages[locale].storefront.announcementLabel}>{store.notice}</StoreNotice>
       )}
 
-      <header>
-        <Container size="lg" py="xs">
-          <Grid align="center" gap="xs">
-            <Grid.Col span="auto" miw={0}>
-              <Anchor
-                component={Link}
-                href="/"
-                c="inherit"
-                underline="never"
-                fw={700}
-                size="lg"
-                w="fit-content"
-                maw="100%"
-                display="block"
-                truncate
-                title={storeName}
-              >
-                {storeName}
-              </Anchor>
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, sm: 'content' }} order={{ base: 3, sm: 2 }}>
-              <Group component="nav" aria-label={nav.navLabel} className="store-nav-links" gap={2}>
-                {links.map(({ href, label }) => {
-                  const current = pathname === href
-                    ? 'page'
-                    : (href === '/products' && pathname.startsWith('/products/'))
-                      || (href === '/help' && pathname.startsWith('/help/'))
-                      ? 'location'
-                      : undefined
-                  return (
-                    <Button
-                      key={href}
-                      component={Link}
-                      href={href}
-                      variant={current ? 'light' : 'subtle'}
-                      color="gray"
-                      px={{ base: 6, sm: 'sm' }}
-                      aria-current={current}
-                    >
-                      {label}
-                    </Button>
-                  )
-                })}
-              </Group>
-            </Grid.Col>
-            <Grid.Col span="content" order={{ base: 2, sm: 3 }}>
-              <Group justify="end" gap="xs" wrap="nowrap">
-                <Group gap={4} wrap="nowrap">
-                  <AppearanceMenu locale={locale} />
-                  <RegionMenu />
-                </Group>
-                <Group gap={4} wrap="nowrap">
-                  <CartLink locale={locale} active={pathname === '/cart'} />
-                  {accountControl}
-                </Group>
-              </Group>
-            </Grid.Col>
-          </Grid>
-        </Container>
-        <Divider />
-      </header>
+      <StoreHeader
+        LinkComponent={Link}
+        title={storeName}
+        navLabel={nav.navLabel}
+        links={links}
+        tools={
+          <>
+            <Group gap="xs" wrap="nowrap">
+              <AppearanceMenu locale={locale} />
+              <RegionMenu />
+            </Group>
+            <Group gap="xs" wrap="nowrap">
+              <CartLink locale={locale} active={pathname === '/cart'} />
+              {accountControl}
+            </Group>
+          </>
+        }
+      />
 
       <Box component="main" id="main-content" tabIndex={-1} flex={1}>
         <Container size="lg" py="xl">
@@ -255,55 +200,13 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
         </Container>
       </Box>
 
-      <footer>
-        <Divider />
-        <Container size="lg" py="xl">
-          <Grid gap="lg">
-            <Grid.Col span={{ base: 12, sm: 4, md: 5 }}>
-              <Stack align="start" gap={2}>
-                <Text fw={700} size="lg">{storeName}</Text>
-                {footer.description && <Text size="sm" c="dimmed">{footer.description}</Text>}
-                {store?.supportEmail && (
-                  <Anchor href={mailtoHref(store.supportEmail)} c="dimmed" size="sm" mt={4}>
-                    {store.supportEmail}
-                  </Anchor>
-                )}
-              </Stack>
-            </Grid.Col>
-            {footerGroups.map(({ title, links: colLinks }) => (
-              <Grid.Col key={title} span={{ base: 6, xs: 4, sm: 'auto' }}>
-                <Stack component="nav" aria-label={title} align="start" gap={6}>
-                  <Text fw={600} size="sm" mb={2}>{title}</Text>
-                  {colLinks.map(item => (
-                    item.external ? (
-                      <Anchor
-                        key={item.href}
-                        href={item.href}
-                        target="_blank"
-                        rel="external noreferrer"
-                        c="dimmed"
-                        size="sm"
-                      >
-                        {item.label}
-                      </Anchor>
-                    ) : (
-                      <Anchor
-                        key={item.href}
-                        component={Link}
-                        href={item.href}
-                        c="dimmed"
-                        size="sm"
-                      >
-                        {item.label}
-                      </Anchor>
-                    )
-                  ))}
-                </Stack>
-              </Grid.Col>
-            ))}
-          </Grid>
-        </Container>
-      </footer>
+      <StoreFooter
+        LinkComponent={Link}
+        title={storeName}
+        description={footer.description}
+        supportEmail={store?.supportEmail ? { href: mailtoHref(store.supportEmail), label: store.supportEmail } : null}
+        groups={footerGroups}
+      />
     </Flex>
   )
 }

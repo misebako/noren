@@ -13,6 +13,7 @@ import {
   type ResellerProductImage,
   type SocialLinks,
 } from '@misebako/sdk/schemas'
+import type { DeliveryKind } from '@misebako/ui/delivery-note'
 
 export {
   getOfferQuantityLimit,
@@ -70,6 +71,14 @@ export function stockBadgeState(item: StockOffer, nowMs: number | null) {
   if (item.availableCount !== null && item.availableCount > 0) return { remaining: item.availableCount }
   if (item.allowBackorder) return 'backorder'
   return 'inStock'
+}
+
+/** How the buyer receives the item, matching the main store's delivery note. */
+export function deliveryKind(item: Pick<ResellerCatalogItem, 'fulfillmentMode' | 'availableCount' | 'allowBackorder'>): DeliveryKind {
+  if (item.fulfillmentMode === 'MANUAL') return 'manual'
+  if (item.availableCount === 0 && item.allowBackorder) return 'backorder'
+  if (item.availableCount === null) return 'supplier'
+  return 'instant'
 }
 
 export function quantityLimit(

@@ -24,8 +24,10 @@ import type {
   ResellerCatalogResponse,
   ResellerLocale,
 } from '@misebako/sdk/schemas'
+import { DeliveryNote } from '@misebako/ui/delivery-note'
+import { PromoCodeInput } from '@misebako/ui/cart'
 import { RichContent } from '@misebako/ui/rich-text'
-import { ArrowRight, Check, CircleAlert } from 'lucide-react'
+import { ArrowRight, Check } from 'lucide-react'
 import { CartItemBadge, useCart } from '@/components/checkout/cart-provider'
 import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { QuoteCheckoutModal } from '@/components/checkout/quote-checkout-modal'
@@ -42,6 +44,7 @@ import {
   itemDisplayName,
   itemImages,
   itemVariantTitle,
+  deliveryKind,
   productUrl,
   quantityLimit,
   splitVariantOptionsAndModes,
@@ -258,7 +261,7 @@ export function ProductDetails({
             {activeItem.categoryName}
           </Anchor>
         )}
-        <Text component="span" fz="inherit" c="dimmed" aria-current="page">
+        <Text component="span" fz="inherit" c="dimmed" aria-current="page" lineClamp={1}>
           {title}
         </Text>
       </Breadcrumbs>
@@ -347,111 +350,129 @@ export function ProductDetails({
               </Stack>
             )}
 
-            {activeItem.retailUnitMinor !== null ? (
-              <Stack gap={4}>
-                <OfferPriceText
-                  minor={activeItem.retailUnitMinor}
-                  compareAtMinor={activeItem.compareAtUnitMinor}
-                  size="xl"
-                  fw={700}
-                  showSavingsBadge
-                />
-                {!configurable && !stale && activeItem.priceUntil && (
-                  <Text size="xs" c="dimmed">
-                    {storeT.priceValidUntil(
-                      new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
+            <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }} className="misebako-buy-panel">
+              <Stack gap="md">
+                {activeItem.retailUnitMinor !== null ? (
+                  <Stack gap={4}>
+                    <OfferPriceText
+                      minor={activeItem.retailUnitMinor}
+                      compareAtMinor={activeItem.compareAtUnitMinor}
+                      size="xl"
+                      fw={700}
+                      showSavingsBadge
+                    />
+                    {!configurable && !stale && activeItem.priceUntil && (
+                      <Text size="xs" c="dimmed">
+                        {storeT.priceValidUntil(
+                          new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
+                        )}
+                      </Text>
                     )}
+                  </Stack>
+                ) : (
+                  <Text size="md" fw={600}>
+                    {storeT.dynamicPriceLabel}
                   </Text>
                 )}
-              </Stack>
-            ) : (
-              <Text size="md" fw={600}>
-                {storeT.dynamicPriceLabel}
-              </Text>
-            )}
 
-            {!configurable ? (
-              <Stack gap="sm">
-                <Group align="end" justify="space-between" wrap="wrap" gap="md">
-                  <NumberInput
-                    label={prodT.quantity}
-                    min={1}
-                    max={maxQty}
-                    clampBehavior="none"
-                    allowDecimal={false}
-                    allowNegative={false}
-                    value={qty}
-                    disabled={!purchaseReady}
-                    maw={320}
-                    styles={{ wrapper: { width: 110 } }}
-                    inputWrapperOrder={['label', 'input', 'description', 'error']}
-                    description={qtyHint}
-                    error={qtyOverMax ? prodT.quantityOverMax(maxQty) : undefined}
-                    onChange={val => {
-                      setQty(val)
-                      setCartNotice(null)
-                    }}
-                  />
+                <DeliveryNote kind={deliveryKind(activeItem)}>{prodT.delivery[deliveryKind(activeItem)]}</DeliveryNote>
 
-                  {validQty && qtyNum > 1 && lineTotalBig !== null && (
-                    <Stack gap={2} align="flex-end">
-                      <Text size="xs" c="dimmed">{prodT.total}</Text>
-                      <OfferPriceText minor={lineTotalBig} size="xl" fw={700} align="flex-end" />
-                    </Stack>
-                  )}
-                </Group>
+                {!configurable ? (
+                  <Stack gap="sm">
+                    <Group align="end" justify="space-between" wrap="wrap" gap="md">
+                      <NumberInput
+                        label={prodT.quantity}
+                        min={1}
+                        max={maxQty}
+                        clampBehavior="none"
+                        allowDecimal={false}
+                        allowNegative={false}
+                        value={qty}
+                        disabled={!purchaseReady}
+                        maw={320}
+                        styles={{ wrapper: { width: 110 } }}
+                        inputWrapperOrder={['label', 'input', 'description', 'error']}
+                        description={qtyHint}
+                        error={qtyOverMax ? prodT.quantityOverMax(maxQty) : undefined}
+                        onChange={val => {
+                          setQty(val)
+                          setCartNotice(null)
+                        }}
+                      />
 
-                <Group grow maw={420}>
-                  <Button
-                    variant="default"
-                    disabled={!purchaseReady || !validQty}
-                    onClick={handleAddToCart}
-                  >
-                    {prodT.addToCart}
-                  </Button>
-                  <Button
-                    disabled={!purchaseReady || !validQty}
-                    onClick={() => {
-                      setError(null)
-                      setFixedModalOpen(true)
-                    }}
-                    rightSection={<ArrowRight size={16} aria-hidden />}
-                  >
-                    {prodT.checkoutNow}
-                  </Button>
-                </Group>
+                      {validQty && qtyNum > 1 && lineTotalBig !== null && (
+                        <Stack gap={2} align="flex-end">
+                          <Text size="xs" c="dimmed">{prodT.total}</Text>
+                          <OfferPriceText minor={lineTotalBig} size="xl" fw={700} align="flex-end" />
+                        </Stack>
+                      )}
+                    </Group>
 
-                {cartNotice && (
-                  <Group gap="xs" role="status">
-                    <Text size="sm" c={cartNotice.color === 'orange' ? 'orange' : 'dimmed'}>
-                      {cartNotice.text}
-                    </Text>
-                    {cartNotice.color === 'teal' && (
-                      <Anchor component={Link} href="/cart" size="sm">
-                        {cartT.viewCart}
-                      </Anchor>
+                    <Group grow maw={420}>
+                      <Button
+                        variant="default"
+                        disabled={!purchaseReady || !validQty}
+                        onClick={handleAddToCart}
+                      >
+                        {prodT.addToCart}
+                      </Button>
+                      <Button
+                        disabled={!purchaseReady || !validQty}
+                        onClick={() => {
+                          setError(null)
+                          setFixedModalOpen(true)
+                        }}
+                        rightSection={<ArrowRight size={16} aria-hidden />}
+                      >
+                        {prodT.checkoutNow}
+                      </Button>
+                    </Group>
+
+                    {cartNotice && (cartNotice.color === 'teal' ? (
+                      <Group gap="xs" role="status">
+                        <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
+                        <Text size="sm">{cartNotice.text}</Text>
+                        <Anchor component={Link} href="/cart" size="sm" fw={500}>
+                          {cartT.viewCart}
+                        </Anchor>
+                      </Group>
+                    ) : (
+                      <Text size="sm" c="red" role="alert">
+                        {cartNotice.text}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : (
+                  <Stack gap="sm">
+                    <Button
+                      w="fit-content"
+                      disabled={!purchaseReady}
+                      rightSection={<ArrowRight size={16} aria-hidden />}
+                      onClick={() => setQuoteModalOpen(true)}
+                    >
+                      {prodT.configureAndQuote}
+                    </Button>
+                    {cartNotice ? (
+                      cartNotice.color === 'teal' ? (
+                        <Group gap="xs" role="status">
+                          <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
+                          <Text size="sm">{cartNotice.text}</Text>
+                          <Anchor component={Link} href="/cart" size="sm" fw={500}>
+                            {cartT.viewCart}
+                          </Anchor>
+                        </Group>
+                      ) : (
+                        <Text size="sm" c="red" role="alert">
+                          {cartNotice.text}
+                        </Text>
+                      )
+                    ) : (
+                      <CartItemBadge locale={locale} skuId={activeItem.skuId} />
                     )}
-                  </Group>
+                  </Stack>
                 )}
               </Stack>
-            ) : (
-              <Stack gap="sm">
-                <Button
-                  w="fit-content"
-                  disabled={!purchaseReady}
-                  rightSection={<ArrowRight size={16} aria-hidden />}
-                  onClick={() => setQuoteModalOpen(true)}
-                >
-                  {prodT.configureAndQuote}
-                </Button>
-                <CartItemBadge locale={locale} skuId={activeItem.skuId} />
-                {cartNotice && (
-                  <Text size="sm" role="status" c={cartNotice.color === 'orange' ? 'orange' : 'dimmed'}>
-                    {cartNotice.text}
-                  </Text>
-                )}
-              </Stack>
-            )}
+            </Paper>
           </Stack>
         </Grid.Col>
       </Grid>
@@ -498,26 +519,17 @@ export function ProductDetails({
                   : undefined}
               />
 
-              <TextInput
+              <PromoCodeInput
                 label={cartT.promoCodeLabel}
                 placeholder={cartT.promoPlaceholder}
-                maxLength={48}
-                autoComplete="off"
-                spellCheck={false}
                 value={promoCodeInput}
                 disabled={busy}
                 error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
-                description={promoPreviewState.loading ? cartT.checkingPromo : undefined}
-                classNames={{ input: promoVerified ? 'promo-verified' : undefined }}
-                rightSection={
-                  promoHasError ? (
-                    <CircleAlert size={16} aria-hidden="true" />
-                  ) : promoVerified ? (
-                    <Check size={18} color="var(--mantine-color-teal-text)" aria-label={cartT.validPromo} role="img" />
-                  ) : undefined
-                }
-                onChange={e => {
-                  const val = e.currentTarget.value
+                checking={promoPreviewState.loading}
+                checkingLabel={cartT.checkingPromo}
+                verified={promoVerified}
+                verifiedLabel={cartT.validPromo}
+                onChange={val => {
                   setPromoCodeInput(val)
                   if (!val.trim()) clearSavedPromo()
                   setError(null)
@@ -549,7 +561,7 @@ export function ProductDetails({
                   }
                   value={referralCode}
                   onChange={e => setReferralCode(e.currentTarget.value)}
-                  maxLength={32}
+                  maxLength={64}
                   disabled={busy}
                 />
               )}

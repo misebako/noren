@@ -1,24 +1,24 @@
 'use client'
 
 import Link from 'next/link'
-import { Button, EmptyState } from '@mantine/core'
-import { FileQuestionMark } from 'lucide-react'
+import { Button } from '@mantine/core'
+import { StatusPage } from '@misebako/ui/status-page'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { norenMessages } from '@/i18n'
 
 export default function NotFound() {
   const { locale } = useDisplayPrices()
-  const t = norenMessages[locale].notFound
+  const messages = norenMessages[locale]
 
   return (
-    <EmptyState py="xl" icon={<FileQuestionMark aria-hidden="true" />}>
-      <EmptyState.Title order={1}>{t.title}</EmptyState.Title>
-      <EmptyState.Description>{t.description}</EmptyState.Description>
-      <EmptyState.Actions>
-        <Button component={Link} href="/">
-          {t.backHome}
+    <StatusPage
+      title={messages.notFound.title}
+      description={messages.notFound.description}
+      actions={
+        <Button component={Link} href="/products">
+          {messages.cart.browse}
         </Button>
-      </EmptyState.Actions>
-    </EmptyState>
+      }
+    />
   )
 }
