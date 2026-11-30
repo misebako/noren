@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Paper, Stack, Text, Title } from '@mantine/core'
 import type {
   PublicBotCheck,
   ResellerLocale,
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
-import { BotCheckError, useBotCheck } from '@misebako/ui/bot-check'
-import { OtpCodeInput } from '@misebako/ui/otp-input'
-import { Mail } from 'lucide-react'
+import {
+  EmailCodeSignIn,
+  type EmailSignInStartResult,
+  type EmailSignInVerifyResult,
+} from '@misebako/ui/email-code-sign-in'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { localizedNorenError, norenMessages } from '@/i18n'
 
@@ -71,144 +73,55 @@ export function OtpSigninCard({
   const resolvedResellerId = store?.id ?? resellerId
   const safeNext = sanitizeNextPath(nextPath)
 
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [codeSent, setCodeSent] = useState(false)
-  const [resendCooldown, setResendCooldown] = useState(0)
-  const [sending, setSending] = useState(false)
-  const [redirecting, setRedirecting] = useState(false)
-  const [verifying, setVerifying] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [otpError, setOtpError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (resendCooldown <= 0) return
-    const timer = setInterval(() => {
-      setResendCooldown(prev => (prev > 1 ? prev - 1 : 0))
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [resendCooldown])
-
-  const check = useBotCheck(resolvedBotCheck, 'guest', {
-    locale,
-    labels: botLabels,
-  })
-
-  function handleStartOver() {
-    setCodeSent(false)
-    setCode('')
-    setNotice(null)
-    setError(null)
-    setOtpError(null)
-    setResendCooldown(0)
-    check.reset()
-  }
-
-  async function handleSendCode(e: FormEvent) {
-    e.preventDefault()
-    if (!email.trim() || sending || verifying || redirecting) return
-    if (codeSent && resendCooldown > 0) return
-    if (check.blocked) return
-
-    setSending(true)
-    setError(null)
-    setOtpError(null)
-    setNotice(null)
-    let usedBotToken = false
-
+  async function post<T>(path: string, body: object): Promise<T> {
+    let res: Response
     try {
-      const botCheckToken = await check.verify()
-      usedBotToken = Boolean(botCheckToken)
-
-      const res = await fetch('/api/auth/send-code', {
+      res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(resolvedResellerId ? { resellerId: resolvedResellerId } : {}),
-          email: email.trim(),
-          ...(botCheckToken ? { botCheckToken } : {}),
-          locale,
-          nextPath: resolveGrantReturnPath(safeNext),
-        }),
+        body: JSON.stringify(body),
       })
-      const payload = await res.json().catch(() => ({})) as {
-        code?: string
-        method?: 'email' | 'main_auth'
-        authorizeUrl?: string
-      }
-      if (!res.ok) {
-        if (payload.code === 'bot_check_required') {
-          setError(t.botCheckRequired)
-        } else {
-          setError(localizedNorenError(locale, payload.code, t.authFailed))
-        }
-        return
-      }
-      if (payload.method === 'main_auth' && payload.authorizeUrl) {
-        setRedirecting(true)
-        setNotice(t.accountSignInNotice)
-        window.location.assign(payload.authorizeUrl)
-        return
-      }
-      setCodeSent(true)
-      setResendCooldown(60)
-      setNotice(t.codeSentToast)
-    } catch (cause) {
-      if (cause instanceof BotCheckError) {
-        setError(localizedNorenError(locale, cause.code, t.authFailed))
-      } else {
-        setError(localizedNorenError(locale, 'upstream_unreachable', t.authFailed))
-      }
-    } finally {
-      if (usedBotToken || check.response) check.reset()
-      setSending(false)
-    }
-  }
-
-  async function handleVerifyCode(e: FormEvent) {
-    e.preventDefault()
-    if (!email.trim()) {
-      setError(localizedNorenError(locale, 'invalid_request', t.authFailed))
-      return
-    }
-    if (!/^\d{6}$/.test(code.trim())) {
-      setOtpError(t.invalidOtpLength)
-      return
-    }
-    setVerifying(true)
-    setError(null)
-    setOtpError(null)
-    try {
-      const res = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(resolvedResellerId ? { resellerId: resolvedResellerId } : {}),
-          email: email.trim(),
-          code: code.trim(),
-          locale,
-        }),
-      })
-      const payload = await res.json().catch(() => ({})) as { code?: string }
-      if (!res.ok) {
-        setOtpError(localizedNorenError(locale, payload.code, t.authFailed))
-        return
-      }
-      await refresh()
-      broadcastAuth('signin')
-      if (onVerified) {
-        onVerified()
-      } else if (safeNext) {
-        router.push(safeNext)
-        router.refresh()
-      } else {
-        router.refresh()
-      }
     } catch {
-      setError(localizedNorenError(locale, 'upstream_unreachable', t.authFailed))
-    } finally {
-      setVerifying(false)
+      throw { code: 'upstream_unreachable' }
+    }
+    const payload = await res.json().catch(() => ({})) as T & { code?: string }
+    if (!res.ok) throw { code: payload.code ?? 'upstream_unreachable' }
+    return payload
+  }
+
+  async function sendCode(input: { email: string; botCheckToken?: string }): Promise<EmailSignInStartResult> {
+    const payload = await post<{ method?: 'email' | 'main_auth'; authorizeUrl?: string }>('/api/auth/send-code', {
+      ...(resolvedResellerId ? { resellerId: resolvedResellerId } : {}),
+      email: input.email,
+      ...(input.botCheckToken ? { botCheckToken: input.botCheckToken } : {}),
+      locale,
+      nextPath: resolveGrantReturnPath(safeNext),
+    })
+    // Accounts with a password, passkey or authenticator finish on the main store.
+    if (payload.method === 'main_auth' && payload.authorizeUrl) return { kind: 'redirect', href: payload.authorizeUrl }
+    return { kind: 'code' }
+  }
+
+  async function verifyCode(input: { email: string; code: string }): Promise<EmailSignInVerifyResult> {
+    await post('/api/auth/verify-code', {
+      ...(resolvedResellerId ? { resellerId: resolvedResellerId } : {}),
+      email: input.email,
+      code: input.code,
+      locale,
+    })
+    await refresh()
+    broadcastAuth('signin')
+    return { kind: 'signed_in' }
+  }
+
+  function signedIn() {
+    if (onVerified) {
+      onVerified()
+    } else if (safeNext) {
+      router.push(safeNext)
+      router.refresh()
+    } else {
+      router.refresh()
     }
   }
 
@@ -228,83 +141,32 @@ export function OtpSigninCard({
         </div>
       )}
 
-      {notice && (
-        <Alert color="teal" variant="light" role="status">
-          {notice}
-        </Alert>
-      )}
-      {error && (
-        <Alert color="red" variant="light" role="alert">
-          {error}
-        </Alert>
-      )}
-
-      <form onSubmit={codeSent ? handleVerifyCode : handleSendCode}>
-        <Stack gap="sm">
-          <TextInput
-            type="email"
-            required
-            autoComplete="email"
-            label={t.emailLabel}
-            placeholder={t.emailPlaceholder}
-            leftSection={<Mail size={16} aria-hidden="true" />}
-            value={email}
-            onChange={e => setEmail(e.currentTarget.value)}
-            disabled={sending || verifying || redirecting || codeSent}
-          />
-
-          {codeSent && (
-            <OtpCodeInput
-              required
-              label={t.codeLabel}
-              value={code}
-              onChange={next => {
-                setCode(next)
-                if (otpError) setOtpError(null)
-              }}
-              error={otpError ?? undefined}
-              disabled={verifying}
-              autoFocus
-            />
-          )}
-
-          {check.field}
-
-          {!codeSent ? (
-            <Button type="submit" loading={sending || redirecting} disabled={check.blocked}>
-              {redirecting ? t.redirectingSignIn : sending ? t.checkingEmail : t.continueSignIn}
-            </Button>
-          ) : (
-            <Group justify="space-between" gap="xs" wrap="wrap">
-              <Group gap="xs">
-                <Button
-                  type="button"
-                  variant="subtle"
-                  size="xs"
-                  onClick={handleSendCode}
-                  loading={sending}
-                  disabled={verifying || resendCooldown > 0 || check.blocked}
-                >
-                  {resendCooldown > 0 ? t.resendIn(resendCooldown) : t.resendCode}
-                </Button>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  color="gray"
-                  size="xs"
-                  onClick={handleStartOver}
-                  disabled={sending || verifying}
-                >
-                  {t.startOver}
-                </Button>
-              </Group>
-              <Button type="submit" loading={verifying} disabled={code.trim().length !== 6}>
-                {verifying ? t.verifyingCode : t.verifyCode}
-              </Button>
-            </Group>
-          )}
-        </Stack>
-      </form>
+      <EmailCodeSignIn
+        locale={locale}
+        botCheck={resolvedBotCheck}
+        botScene="guest"
+        labels={{
+          emailLabel: t.emailLabel,
+          emailPlaceholder: t.emailPlaceholder,
+          continue: t.continueSignIn,
+          checkingEmail: t.checkingEmail,
+          codeLabel: t.codeLabel,
+          codeSent: () => t.codeSentToast,
+          verify: t.verifyCode,
+          verifying: t.verifyingCode,
+          resend: t.resendCode,
+          resendIn: t.resendIn,
+          startOver: t.startOver,
+          invalidCodeLength: t.invalidOtpLength,
+          redirecting: t.accountSignInNotice,
+          botCheck: botLabels,
+        }}
+        formatError={code => code === 'bot_check_required' ? t.botCheckRequired : localizedNorenError(locale, code, t.authFailed)}
+        onStart={sendCode}
+        onVerify={verifyCode}
+        onSignedIn={signedIn}
+        onRedirect={href => window.location.assign(href)}
+      />
     </Stack>
   )
 
