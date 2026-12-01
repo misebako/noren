@@ -56,7 +56,7 @@ async function checkNavigationProgress(page: Page) {
   })
   try {
     await page.goto(`${NOREN}/`)
-    await page.getByRole('button', { name: 'Account & Sessions' }).waitFor()
+    await page.getByRole('button', { name: 'Account' }).waitFor()
     const progress = page.getByRole('progressbar', { name: 'Loading Page' })
     assert.equal(await progress.isVisible(), false)
     await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'About' }).click()

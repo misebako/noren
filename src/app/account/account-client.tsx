@@ -205,7 +205,7 @@ export function AccountClient({
             store={store}
             nextPath={nextPath ?? '/account'}
             headingOrder={1}
-            title={t.signInTitle}
+            title={store ? t.welcome(store.name) : t.signInTitle}
             subtitle={t.signInSubtitle}
           />
         </Stack>

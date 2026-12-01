@@ -21,6 +21,7 @@ export interface NorenMessages {
     privacy: string
     orders: string
     account: string
+    accountSecurity: string
     signIn: string
     cart: string
     region: string
@@ -29,6 +30,7 @@ export interface NorenMessages {
   account: {
     title: string
     signInTitle: string
+    welcome: (store: string) => string
     signInSubtitle: string
     signedInAs: string
     mainAccountLinked: string

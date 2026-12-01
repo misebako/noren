@@ -21,7 +21,7 @@ import {
 import { useMounted } from '@mantine/hooks'
 import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
-import { AlertTriangle, CircleUserRound, KeyRound, LogIn, LogOut, ReceiptText, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import {
   navCurrent,
   SkipLink,
@@ -68,7 +68,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const accountControl = !mounted ? (
     <ActionIcon
       component={Link}
-      href={session ? '/account' : '/orders'}
+      href={session ? '/orders' : '/account'}
       size="input-sm"
       variant="subtle"
       color="gray"
@@ -86,12 +86,12 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
       <Menu.Dropdown>
         {!session ? (
           <>
-            <Menu.Item component={Link} href="/orders" leftSection={<LogIn size={16} aria-hidden />}>
+            <Menu.Item component={Link} href="/account" leftSection={<LogIn size={16} aria-hidden />}>
               {nav.signIn}
             </Menu.Item>
             <Menu.Divider />
-            <Menu.Item component={Link} href="/account" leftSection={<KeyRound size={16} aria-hidden />}>
-              {nav.account}
+            <Menu.Item component={Link} href="/orders" leftSection={<ClipboardList size={16} aria-hidden />}>
+              {nav.orders}
             </Menu.Item>
           </>
         ) : (
@@ -115,11 +115,11 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
               </Group>
             </Menu.Label>
             <Menu.Divider />
-            <Menu.Item component={Link} href="/orders" leftSection={<ReceiptText size={16} aria-hidden />}>
+            <Menu.Item component={Link} href="/orders" leftSection={<ClipboardList size={16} aria-hidden />}>
               {nav.orders}
             </Menu.Item>
-            <Menu.Item component={Link} href="/account" leftSection={<KeyRound size={16} aria-hidden />}>
-              {nav.account}
+            <Menu.Item component={Link} href="/account" leftSection={<ShieldCheck size={16} aria-hidden />}>
+              {nav.accountSecurity}
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item
