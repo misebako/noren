@@ -66,7 +66,7 @@ async function checkNavigationProgress(page: Page) {
     await progress.waitFor({ state: 'hidden', timeout: 5000 })
   } finally {
     gate.resolve()
-    await page.unroute(aboutPayload)
+    await page.unrouteAll({ behavior: 'wait' })
   }
   console.log('[PASS] Noren shows navigation progress while waiting for server-rendered content')
 }
@@ -83,14 +83,14 @@ async function checkQuoteFeedback(page: Page) {
     else if (dismiss === 'Close') await dialog.getByRole('button', { name: '关闭对话框', exact: true }).click()
     else await page.mouse.click(4, 4)
     await dialog.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: '填写参数并获取报价', exact: true }).click()
+    await page.getByRole('button', { name: '配置', exact: true }).click()
     assert.equal(await session.inputValue(), '')
     assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
   }
   for (const code of ['quote_session_expired', 'quote_plan_invalid', 'quote_undeclared_invalid', 'quote_blocked_region'] as const) {
     await session.fill('private-session-fixture')
     const created = page.waitForResponse(response => response.url().endsWith('/api/price-requests') && response.status() === 202)
-    await dialog.getByRole('button', { name: '获取实时报价' }).click()
+    await dialog.getByRole('button', { name: '获取报价' }).click()
     const { id } = await (await created).json()
     const job = (await db.$transaction(tx => claimPrice(tx, 'feedback-test'))).job!
     assert.equal(job.id, id)
@@ -139,7 +139,7 @@ async function checkCartCheckout(browser: Browser) {
       await beforeHydration.goto(`${NOREN}/products/studio-pass?locale=en-US`)
       await beforeHydration.getByRole('heading', { name: 'Studio Pass', exact: true }).waitFor()
       assert.equal(await beforeHydration.getByLabel('Quantity', { exact: true }).isDisabled(), true)
-      for (const name of ['Add to Cart', 'Buy Now']) {
+      for (const name of ['Add to Cart', 'Buy']) {
         assert.equal(await beforeHydration.getByRole('button', { name, exact: true }).isDisabled(), true)
       }
     } finally {
@@ -157,7 +157,7 @@ async function checkCartCheckout(browser: Browser) {
     await page.evaluate(() => localStorage.setItem('noren.cart', JSON.stringify([{ skuId: 'studio-pass', quantity: 5 }])))
     await page.goto(`${NOREN}/cart`)
     const quantity = page.getByLabel('Quantity for Studio Pass')
-    const checkout = page.getByRole('button', { name: 'Continue to Checkout' })
+    const checkout = page.getByRole('button', { name: 'Checkout', exact: true })
     await page.getByText('5 items').waitFor()
     assert.equal(await quantity.inputValue(), '5')
     assert.equal(await checkout.isDisabled(), true)
@@ -169,11 +169,11 @@ async function checkCartCheckout(browser: Browser) {
     assert.equal(await checkout.isEnabled(), true)
 
     await page.goto(`${NOREN}/products/studio-pass`)
-    await page.getByRole('button', { name: 'Buy Now' }).click()
+    await page.getByRole('button', { name: 'Buy', exact: true }).click()
     const directDialog = page.getByRole('dialog', { name: 'Studio Pass', exact: true })
     await directDialog.waitFor()
     await directDialog.getByText('Studio Pass × 1', { exact: true }).waitFor()
-    await directDialog.getByRole('button', { name: 'Continue to Checkout' }).click()
+    await directDialog.getByRole('button', { name: 'Checkout', exact: true }).click()
     await page.waitForURL(url => url.pathname === '/orders' && !url.search)
     assert.equal(requests[0].cartCheckoutId, undefined)
     assert.deepEqual(requests[0].items, [{ skuId: 'studio-pass', quantity: 1 }])
@@ -209,13 +209,18 @@ async function checkCartCheckout(browser: Browser) {
   console.log('[PASS] Noren stock adjustments, human-readable offer labels and scoped cart returns (mocked checkout and exchange)')
 }
 
-async function reopenCheckout(history: Page, checkoutUrl: string) {
+async function reopenCheckout(history: Page, checkoutUrl: string, total: string) {
   await history.goto(`${NOREN}/orders?locale=en-US`)
-  const table = history.getByRole('table', { name: 'Unfinished Checkouts' })
-  const resume = table.getByRole('link', { name: 'Continue Checkout' })
+  const table = history.getByRole('table', { name: 'My Orders' })
+  const resume = table.getByRole('link', { name: 'Pay', exact: true })
+  await history.getByRole('button', { name: 'Delivered', exact: true }).click()
+  await resume.waitFor({ state: 'hidden' })
+  await history.getByRole('button', { name: 'Awaiting Payment', exact: true }).click()
+  const toggle = table.getByRole('button', { name: /^Order #[A-F0-9]{8}$/ })
+  if (await toggle.count()) await toggle.click()
   await resume.waitFor()
   assert.equal(await resume.getAttribute('href'), checkoutUrl)
-  assert.match(await table.innerText(), /32\.40/)
+  assert.ok((await table.innerText()).includes(total))
   const [desk] = await Promise.all([history.waitForEvent('popup'), resume.click()])
   await desk.waitForURL(checkoutUrl)
   return desk
@@ -239,7 +244,7 @@ async function checkGuestCheckoutRecovery(browser: Browser) {
       items: [{ skuId: 'studio-pass', quantity: 1 }], promoCode: 'NOREN10', locale: 'en-US',
     })
     assert.equal(checkout.status(), 200)
-    const desk = await reopenCheckout(await context.newPage(), (await checkout.json()).checkoutUrl)
+    const desk = await reopenCheckout(await context.newPage(), (await checkout.json()).checkoutUrl, '32.40')
     await desk.getByText(/32\.40/).first().waitFor()
     console.log('[PASS] Mobile Noren guest verified by email reopens the original discounted checkout from My Orders')
   } finally {
@@ -281,8 +286,8 @@ async function main() {
     if (selectedCase === 'pending-checkout') return
     if (!selectedCase || selectedCase === 'cart-checkout') await checkCartCheckout(browser)
     if (selectedCase === 'cart-checkout') return
-    if (selectedCase !== 'quote-feedback' && selectedCase !== 'storefront-layout') await checkNavigationProgress(page)
-    if (selectedCase !== 'navigation-progress' && selectedCase !== 'storefront-layout') await checkQuoteFeedback(page)
+    if (!selectedCase || selectedCase === 'navigation-progress') await checkNavigationProgress(page)
+    if (!selectedCase || selectedCase === 'quote-feedback') await checkQuoteFeedback(page)
     if (selectedCase === 'quote-feedback' || selectedCase === 'navigation-progress') {
       assert.deepEqual(pageErrors, [])
       assert.deepEqual(consoleErrors, [])
@@ -392,9 +397,6 @@ async function main() {
     assert.ok(otpCode, 'Expected 6-digit OTP code in MailMessage')
 
     for (let i = 0; i < 6; i++) await otpBoxes.nth(i).fill(otpCode![i]!)
-    await page.waitForTimeout(300)
-    const submitOtp = page.locator('form button[type="submit"]').first()
-    if (await submitOtp.isVisible().catch(() => false)) await submitOtp.click()
     await page.getByText(otpGuestEmail).first().waitFor({ state: 'visible', timeout: 15000 })
 
     const zhAccountText = await page.locator('main').innerText()
@@ -476,6 +478,12 @@ async function main() {
     console.log('[PASS] Noren promo floor guard (FLOORBLOCK blocked) & valid promo (NOREN10 -> $32.40) verified')
 
     // 7. Checkout -> Main Store chromeless /c/[token] -> Wallet Pay (buyer is already signed in on main store from Step 5b!) -> Worker Delivery -> Noren /orders/[id] Reveal code!
+    await page.goto(`${NOREN}/products/manual-svc`)
+    await page.getByRole('button', { name: 'Add to Cart', exact: true }).click()
+    await page.getByText('Added to Cart', { exact: true }).waitFor()
+    await page.goto(`${NOREN}/cart`)
+    await promoInput.fill('NOREN10')
+    await page.getByText(/86\.40/).first().waitFor()
     let checkoutMarker = ''
     await page.route(`${NOREN}/api/checkout`, route => {
       const body = route.request().postDataJSON()
@@ -490,27 +498,38 @@ async function main() {
     await assertNoUiDefects(page, 'Checkout desk /c/[token] (1280px)', true)
 
     const history = await ctx.newPage()
-    const reopened = await reopenCheckout(history, page.url())
-    await reopened.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).waitFor()
+    const reopened = await reopenCheckout(history, page.url(), '86.40')
+    const balanceOption = (desk: Page) => desk.getByRole('alert').filter({ has: desk.getByRole('checkbox', { name: 'Use Balance', exact: true }) })
+    await balanceOption(reopened).getByText(/Amount Due: .*86\.40/).waitFor()
+    await balanceOption(reopened).getByRole('button', { name: 'Pay', exact: true }).waitFor()
+    assert.equal(await reopened.getByRole('button', { name: 'Pay', exact: true }).count(), 1)
+    const useBalance = reopened.getByRole('checkbox', { name: 'Use Balance', exact: true })
+    await useBalance.uncheck()
+    await reopened.getByRole('alert').filter({ hasText: 'No online payment methods are available' }).waitFor()
+    assert.equal(await reopened.getByRole('button', { name: 'Pay', exact: true }).count(), 0)
+    await useBalance.check()
+    await balanceOption(reopened).getByRole('button', { name: 'Pay', exact: true }).waitFor()
+    assert.equal(await reopened.getByRole('button', { name: 'Pay', exact: true }).count(), 1)
     await reopened.close()
     await history.close()
     console.log('[PASS] Noren My Orders reopens the original unfinished checkout with its discounted total')
 
     const walletPayment = page.waitForResponse(response =>
       response.url().startsWith(`${MAIN}/api/v1/reseller-checkout/`) && response.request().method() === 'POST')
-    await page.getByRole('button', { name: /Pay USD 32\.40 with wallet/i }).click()
+    await balanceOption(page).getByRole('button', { name: 'Pay', exact: true }).click()
     const paymentResponse = await walletPayment
     assert.equal(paymentResponse.status(), 200)
     const returned = new URL((await paymentResponse.json()).returnUrl)
     let deliveredId = ''
     for (let i = 0; i < 30; i++) {
-      const p = await db.purchase.findFirst({ where: { resellerId: creds.resellerStore.id }, orderBy: { createdAt: 'desc' } })
+      const p = await db.purchase.findFirst({ where: { resellerId: creds.resellerStore.id, quote: { skuId: 'studio-pass' } }, orderBy: { createdAt: 'desc' } })
       if (p?.status === 'DELIVERED') { deliveredId = p.id; break }
       await page.waitForTimeout(400)
     }
     assert.ok(deliveredId, 'Worker must auto-deliver reseller order')
     assert.ok(checkoutMarker)
-    assert.equal(returned.searchParams.get('ref'), deliveredId)
+    assert.equal(returned.searchParams.get('ref'), '')
+    assert.equal(returned.searchParams.has('orderId'), false)
     assert.equal(returned.searchParams.get('label'), 'cart test')
     assert.deepEqual(returned.searchParams.getAll('cartCheckoutId'), [checkoutMarker])
     assert.equal(returned.hash, '#receipt')
@@ -519,29 +538,54 @@ async function main() {
     // 8. View delivered order on Noren /orders, click into /orders/[id], reveal redeem code, then sign out cleanly via UI
     const newTitle = '新版工作室通行证'
     await db.skuTranslation.update({ where: { skuId_locale: { skuId: 'studio-pass', locale: 'zh-CN' } }, data: { title: newTitle } })
-    await page.goto(`${NOREN}/orders?locale=zh-CN`, { waitUntil: 'load' })
-    await page.getByRole('link', { name: newTitle, exact: true }).waitFor()
     const receipt = await page.request.get(`${NOREN}/api/orders/${deliveredId}?locale=zh-CN`)
-    assert.equal((await receipt.json()).order.title, newTitle)
+    const item = (await receipt.json()).order
+    assert.equal(item.title, newTitle)
+    const orderNumber = `#${item.orderId.slice(0, 8).toUpperCase()}`
+    await page.goto(`${NOREN}/orders?locale=zh-CN`, { waitUntil: 'load' })
+    const translatedGroup = page.getByRole('button', { name: `订单 ${orderNumber}`, exact: true })
+    assert.equal(await translatedGroup.getAttribute('aria-expanded'), 'false')
+    await translatedGroup.click()
+    const translatedProduct = page.getByRole('link', { name: newTitle, exact: true })
+    await translatedProduct.waitFor()
+    assert.equal(await translatedProduct.getAttribute('href'), '/products/studio-pass')
+    await translatedGroup.click()
+    await translatedProduct.waitFor({ state: 'hidden' })
     const refundStatus = await page.request.get(`${NOREN}/api/orders/${deliveredId}/original-refund`)
     assert.equal(refundStatus.status(), 200)
     assert.deepEqual(await refundStatus.json(), { details: null })
-    await page.goto(`${NOREN}/orders`, { waitUntil: 'load' })
-    await page.waitForTimeout(600)
-    assert.ok((await page.locator('main').innerText()).includes('Studio Pass'), 'Noren /orders must display delivered order')
-    await page.locator(`a[href*="/orders/${deliveredId}"]`).first().click()
+    await page.goto(`${NOREN}/orders?locale=en-US`, { waitUntil: 'load' })
+    const myOrders = page.getByRole('table', { name: 'My Orders' })
+    const group = myOrders.getByRole('button', { name: `Order ${orderNumber}`, exact: true })
+    for (const search of [orderNumber, deliveredId]) {
+      await page.getByLabel('Order No. or Item ID', { exact: true }).fill(search)
+      await page.getByRole('button', { name: 'Search', exact: true }).click()
+      await page.waitForURL(url => url.searchParams.get('orderId') === search)
+      assert.equal(await group.getAttribute('aria-expanded'), 'true')
+      assert.equal(await myOrders.getByRole('button').count(), 1)
+      assert.ok((await group.innerText()).includes('86.40'))
+      await myOrders.getByRole('link', { name: 'Studio Pass', exact: true }).waitFor()
+      await myOrders.getByRole('link', { name: 'Concierge Setup', exact: true }).waitFor()
+    }
+    await page.getByRole('button', { name: 'Delivered', exact: true }).click()
+    await myOrders.getByRole('link', { name: 'Concierge Setup', exact: true }).waitFor()
+    await page.getByRole('link', { name: 'View Studio Pass', exact: true }).click()
     await page.waitForURL(u => u.pathname === `/orders/${deliveredId}`, { timeout: 10000 })
     await page.waitForTimeout(600)
     await page.getByRole('button', { name: /Reveal/i }).click()
     await page.waitForTimeout(800)
     const revealedText = await page.locator('main').innerText()
     assert.ok(revealedText.includes('NOREN-CODE-'), `Expected revealed redeem code on Noren /orders/[id], got: ${revealedText.slice(0, 400)}`)
+    await page.getByRole('button', { name: 'Hide', exact: true }).click()
+    assert.ok(!(await page.locator('main').innerText()).includes('NOREN-CODE-'))
     console.log('[PASS] Noren /orders -> /orders/[id] navigation & encrypted redeem code reveal verified!')
 
     await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
     await page.getByText(creds.buyer.email).first().waitFor({ state: 'visible', timeout: 10000 })
-    await page.getByRole('button', { name: 'Sign Out', exact: true }).first().click()
-    await page.getByRole('button', { name: 'Sign Out Session', exact: true }).click()
+    const currentSession = page.getByRole('group', { name: 'Current Device', exact: true })
+    await currentSession.getByRole('button', { name: 'Sign Out', exact: true }).click()
+    await currentSession.getByRole('button', { name: 'Back', exact: true }).waitFor()
+    await currentSession.getByRole('button', { name: 'Sign Out', exact: true }).click()
     await page.locator('input[type="email"]').first().waitFor({ state: 'visible', timeout: 10000 })
     console.log('[PASS] Noren /account UI sign-out verified cleanly')
 

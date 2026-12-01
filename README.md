@@ -7,7 +7,8 @@ Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built w
 - **Edge-Cached Catalog & Help Center:** Multi-tier caching across L1 isolate memory (10 s) and L2 Cloudflare KV (`NOREN_CACHE`, 5 min stale-while-revalidate with 24 h stale fallback), using conditional `ETag` (`304`) requests and graceful suspended/disabled fallback.
 - **Localized Storefront & Display FX:** Server-rendered catalog (`/products`, `/products/[skuId]`, `/products/p/[productId]`), search, help center (`/help`, `/help/[slug]`), referral attribution (`/r/[code]`), automatic locale resolution (`en-US`, `zh-CN`, `zh-HK`), display-currency conversion, and light/dark/auto appearance switching.
 - **Cart, Dynamic Quotes & Checkout Handoff:** Fixed-price and dynamic quote-form cart items (`/cart`, `/api/price-requests`, `/api/cart/configured`), promo-code preview, and idempotent checkout creation (`/api/checkout`) handing off to the upstream Misebako payment page.
-- **Buyer Self-Service Portal:** Email OTP login, main-store authentication handoff, in-site phone binding and rebinding (`/account`), order history and details (`/orders`, `/orders/[id]`), delivered voucher viewing, paused-order credential submission, cancellations, and refund requests.
+- **My Orders:** Expand an order to see its items, search by order number or full item ID, and reopen an unpaid checkout. Product names open the catalog; **View** opens item details (`/orders/[id]`) for delivered codes, missing information, cancellation, and refund requests. Older upstream servers without order groups show individual items.
+- **Account:** Email OTP login, main-store authentication handoff, device sign-out, and phone binding or rebinding (`/account`).
 
 ## Prerequisites
 

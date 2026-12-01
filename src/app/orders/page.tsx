@@ -33,7 +33,7 @@ export default async function OrdersPage({
       try {
         ordersData = await client.listBuyerOrders(
           buyerToken,
-          initialSearchOrderId ? { orderId: initialSearchOrderId } : undefined,
+          initialSearchOrderId ? { q: initialSearchOrderId } : undefined,
         )
       } catch (err) {
         if (!(err instanceof ResellerClientError && err.status === 401)) {

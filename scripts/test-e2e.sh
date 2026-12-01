@@ -98,8 +98,11 @@ export MEDIA_STORAGE="local" MEDIA_LOCAL_DIR="$WORK/media" NEXT_TELEMETRY_DISABL
 mkdir -p "$MEDIA_LOCAL_DIR"
 
 echo "[noren-e2e] Building @misebako/sdk and @misebako/ui..."
-pnpm --dir "$ROOT_DIR/sdk" build >/dev/null
-pnpm --dir "$ROOT_DIR/ui" build >/dev/null
+(
+  umask 022
+  pnpm --dir "$ROOT_DIR/sdk" build >/dev/null
+  pnpm --dir "$ROOT_DIR/ui" build >/dev/null
+)
 
 echo "[noren-e2e] Migrating & seeding isolated database..."
 (
@@ -137,14 +140,14 @@ wait_http() {
 }
 
 echo "[noren-e2e] Starting Misebako (:${MAIN_PORT}) and worker..."
-(cd "$MISEBAKO_DIR" && pnpm exec next dev --hostname 127.0.0.1 --port "$MAIN_PORT" >"$WORK/main.log" 2>&1) &
+(cd "$MISEBAKO_DIR" && exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$MAIN_PORT" >"$WORK/main.log" 2>&1) &
 MAIN_PID=$!
-(cd "$MISEBAKO_DIR" && node --import=tsx scripts/workers/worker.ts >"$WORK/worker.log" 2>&1) &
+(cd "$MISEBAKO_DIR" && exec node --import=tsx scripts/workers/worker.ts >"$WORK/worker.log" 2>&1) &
 WORKER_PID=$!
 wait_http "http://localhost:${MAIN_PORT}/" "Misebako"
 
 echo "[noren-e2e] Smoke-testing Noren Vite dev (:${NOREN_DEV_PORT}) for duplicate @mantine/core dedupe..."
-(cd "$NOREN_DIR" && UPSTREAM_ORIGIN="http://localhost:${MAIN_PORT}" MIS_API_KEY="$API_KEY" pnpm exec vite dev --host 127.0.0.1 --port "$NOREN_DEV_PORT" --strictPort >"$WORK/noren-dev.log" 2>&1) &
+(cd "$NOREN_DIR" && UPSTREAM_ORIGIN="http://localhost:${MAIN_PORT}" MIS_API_KEY="$API_KEY" exec ./node_modules/.bin/vite dev --host 127.0.0.1 --port "$NOREN_DEV_PORT" --strictPort >"$WORK/noren-dev.log" 2>&1) &
 NOREN_DEV_PID=$!
 if ! wait_http "http://localhost:${NOREN_DEV_PORT}/" "Noren Vite Dev"; then
   tail -n 40 "$WORK/noren-dev.log" >&2 || true
@@ -164,7 +167,7 @@ NOREN_DEV_PID=""
 echo "[noren-e2e] Building Noren Worker bundle and starting Wrangler (:${NOREN_PORT})..."
 pnpm --dir "$NOREN_DIR" build >/dev/null
 cp "$NOREN_DIR/.dev.vars" "$NOREN_DIR/dist/server/.dev.vars"
-(cd "$NOREN_DIR" && pnpm exec wrangler dev --ip 127.0.0.1 --port "$NOREN_PORT" --config dist/server/wrangler.json >"$WORK/noren.log" 2>&1) &
+(cd "$NOREN_DIR" && exec ./node_modules/.bin/wrangler dev --ip 127.0.0.1 --port "$NOREN_PORT" --config dist/server/wrangler.json >"$WORK/noren.log" 2>&1) &
 NOREN_PID=$!
 if ! wait_http "http://localhost:${NOREN_PORT}/" "Noren Worker"; then
   echo "--- [noren-e2e] tail noren.log ---" >&2

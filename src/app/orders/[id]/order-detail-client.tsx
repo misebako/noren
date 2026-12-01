@@ -28,12 +28,13 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
-import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderStateColor } from '@misebako/ui/order-status'
+import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState, orderStateColor } from '@misebako/ui/order-status'
 import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
+import { orderRef } from '@/shared/order-history'
 import { rememberRecentOrders } from '@/shared/recent-orders'
 
 export function OrderDetailClient({
@@ -92,6 +93,7 @@ export function OrderDetailClient({
   }, [orderId, locale, router])
 
   const order = detailState?.order
+  const displayState = order ? orderItemDisplayState(order) : null
   // A required input always wins; an optional replacement only applies while the order keeps processing.
   // Label and hint come from the supplier plugin, so nothing here knows which supplier or credential it is.
   const optional = order && !isAwaitingInput(order) ? order.inputUpdate : undefined
@@ -171,7 +173,7 @@ export function OrderDetailClient({
     }
   }
 
-  const canCancel = Boolean(order && (order.status === 'PENDING' || order.status === 'WAITING') && !order.cancelRequested)
+  const canCancel = Boolean(order && openOrder && !order.cancelRequested && order.refundState === 'NONE')
   const canRefund = Boolean(order && order.external && order.status === 'DELIVERED' && order.refundState === 'NONE')
 
   const partialRefundedBig = BigInt(order?.partialRefundedMinor ?? '0')
@@ -225,7 +227,7 @@ export function OrderDetailClient({
           : []),
         // The stock policy and its deadline only apply once the order actually waits for stock;
         // showing them earlier reads as "this item is out of stock".
-        ...(order.status === 'WAITING' ? [{ label: t.policyLabel, value: t.policyValue[order.policy] }] : []),
+        ...(displayState === 'WAITING' ? [{ label: t.policyLabel, value: t.policyValue[order.policy] }] : []),
         {
           label: t.createdAtLabel,
           value: (
@@ -236,7 +238,7 @@ export function OrderDetailClient({
             </time>
           ),
         },
-        ...(order.status === 'WAITING' && order.deadline
+        ...(displayState === 'WAITING' && order.deadline
           ? [{
               label: t.deadlineLabel,
               value: (
@@ -281,7 +283,7 @@ export function OrderDetailClient({
             </Group>
           </Paper>
         </Stack>
-      ) : order && detailState ? (
+      ) : order && detailState && displayState ? (
         <Stack gap="md">
           {shouldPoll && !order.needsInput && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
@@ -332,28 +334,21 @@ export function OrderDetailClient({
 
           <Paper withBorder radius="md" p="lg">
             <Stack gap="sm">
+              {order.orderId && (
+                <Anchor component={Link} href={`/orders?orderId=${encodeURIComponent(order.orderId)}`} size="sm">
+                  {t.orderRef(orderRef(order.orderId))}
+                </Anchor>
+              )}
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
-                <Group gap="xs" wrap="wrap">
-                  <Badge variant="light" size="lg" color={orderStateColor(order.status)}>
-                    {t.statusLabel[order.status]}
-                  </Badge>
-                  {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
-                    <Badge variant="light" color="gray" size="sm">
-                      {t.cancelRequestedBadge}
-                    </Badge>
-                  )}
-                  {order.refundState === 'REQUESTED' && (
-                    <Badge variant="light" color="orange" size="sm">
-                      {t.refundRequested}
-                    </Badge>
-                  )}
-                </Group>
+                <Badge variant="light" size="lg" color={orderStateColor(displayState)}>
+                  {t.statusLabel[displayState]}
+                </Badge>
               </Group>
 
               <Group gap="xs" wrap="wrap" align="center">
                 <Text size="xs" c="dimmed">
-                  {t.orderNumber}:
+                  {t.itemId}:
                 </Text>
                 <Code>{order.id}</Code>
                 <CopyButton value={order.id}>
@@ -419,7 +414,7 @@ export function OrderDetailClient({
                     <OrderActionConfirm
                       warning={confirmAction === 'cancel' ? t.cancelOrderWarning : t.requestRefundWarning}
                       confirmLabel={confirmAction === 'cancel' ? t.cancelOrderConfirm : t.requestRefundConfirm}
-                      keepLabel={confirmAction === 'cancel' ? t.keepOrder : norenMessages[locale].account.cancel}
+                      keepLabel={norenMessages[locale].region.back}
                       submittingLabel={t.submittingLabel}
                       busy={actionBusy}
                       onConfirm={handleConfirmOrderAction}
@@ -444,18 +439,14 @@ export function OrderDetailClient({
             </Stack>
           </Paper>
 
-          <Paper withBorder radius="md" p="lg">
+          {detailState.deliveries !== null && <Paper withBorder radius="md" p="lg">
             <Stack gap="md">
               <Group gap="xs">
                 <KeyRound size={18} aria-hidden />
                 <Title order={2} size="h4">{t.deliveriesTitle}</Title>
               </Group>
 
-              {detailState.deliveries === null ? (
-                <Text size="sm" c="dimmed">
-                  {t.deliveriesPending}
-                </Text>
-              ) : detailState.deliveries.length === 0 ? (
+              {detailState.deliveries.length === 0 ? (
                 <Text size="sm" c="dimmed">
                   {t.deliveriesEmpty}
                 </Text>
@@ -464,6 +455,8 @@ export function OrderDetailClient({
                   {t.reveal}
                 </Button>
               ) : (
+                <>
+                <Button size="xs" variant="default" w="fit-content" onClick={() => setRevealed(false)}>{t.hide}</Button>
                 <DeliveryCodeList
                   items={detailState.deliveries}
                   copyLabel={t.copyCode}
@@ -471,11 +464,12 @@ export function OrderDetailClient({
                   copyAllLabel={t.copyAllCodes}
                   copiedAllLabel={t.copiedAllCodes}
                   downloadLabel={t.downloadCodes}
-                  downloadFileName={`order-${order.id.slice(0, 8)}-codes.txt`}
+                  downloadFileName={`item-${order.id.slice(0, 8)}-codes.txt`}
                 />
+                </>
               )}
             </Stack>
-          </Paper>
+          </Paper>}
         </Stack>
       ) : (
         <Stack gap="md">

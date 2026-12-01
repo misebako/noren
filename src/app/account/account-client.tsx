@@ -333,7 +333,7 @@ export function AccountClient({
                     confirmRevokeOthers ? (
                       <>
                         <Button size="xs" variant="default" disabled={busy} onClick={() => setConfirmRevokeOthers(false)}>
-                          {t.cancel}
+                          {norenMessages[locale].region.back}
                         </Button>
                         <Button size="xs" color="red" loading={busy} onClick={() => void handleRevokeOthers()}>
                           {t.revokeOthersConfirm}
@@ -376,7 +376,7 @@ export function AccountClient({
               ) : (
                 <Stack gap="xs">
                   {session.sessions.map(item => (
-                    <Paper key={item.id} withBorder radius="md" p="sm">
+                    <Paper key={item.id} withBorder radius="md" p="sm" role="group" aria-label={item.current ? t.currentDevice : t.otherDevice}>
                       <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
                         <Group align="flex-start" gap="sm" wrap="nowrap" miw={0} flex={1}>
                           <ThemeIcon variant="light" color={item.current ? 'teal' : 'gray'} radius="sm" size="lg" aria-hidden>
@@ -402,7 +402,7 @@ export function AccountClient({
                           {confirmRevokeId === item.id ? (
                             <>
                               <Button size="xs" variant="default" disabled={busy} onClick={() => setConfirmRevokeId('')}>
-                                {t.cancel}
+                                {norenMessages[locale].region.back}
                               </Button>
                               <Button size="xs" color="red" loading={busy} onClick={() => void handleRevokeOne(item.id)}>
                                 {t.revokeConfirm}
@@ -451,7 +451,7 @@ export function AccountClient({
               title={t.recentOrdersTitle}
               hint={t.recentOrdersHint}
               forgetLabel={t.forgetRecentOrders}
-              cancelLabel={t.cancel}
+              cancelLabel={norenMessages[locale].region.back}
               copyLabel={ordT.copyOrderId}
               copiedLabel={ordT.orderIdCopied}
               entries={recentOrders}
@@ -527,7 +527,7 @@ export function AccountClient({
               )}
               <Group justify="flex-end" gap="xs">
                 <Button variant="default" disabled={busy} onClick={() => setRevokeAllOpen(false)}>
-                  {t.cancel}
+                  {norenMessages[locale].region.back}
                 </Button>
                 <Button color="red" loading={busy} onClick={() => void handleRevokeAll()}>
                   {t.revokeAllConfirm}

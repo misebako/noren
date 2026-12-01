@@ -1,4 +1,5 @@
 import type { ResellerOrderState, ResellerShortagePolicy } from '@misebako/sdk/schemas'
+import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
 export interface HelpFaqItem {
   id: string
@@ -296,7 +297,10 @@ export interface NorenMessages {
     backHome: string
   }
   orders: {
-    pendingCheckouts: string
+    orderRef: (ref: string) => string
+    paid: string
+    searchLabel: string
+    searchBothHint: string
     resumeCheckout: string
     resumeCheckoutHint: string
     checkoutOpen: string
@@ -334,7 +338,7 @@ export interface NorenMessages {
     searchOrderPlaceholder: string
     searchOrderAction: string
     clearSearch: string
-    orderNumber: string
+    itemId: string
     copyOrderId: string
     orderIdCopied: string
     buyAgain: string
@@ -344,7 +348,7 @@ export interface NorenMessages {
     actionsColumn: string
     viewOrder: string
     viewOrderFor: (title: string) => string
-    statusLabel: Record<ResellerOrderState, string>
+    statusLabel: Record<OrderItemDisplayState<ResellerOrderState>, string>
     fulfillmentModeLabel: string
     policyLabel: string
     policyValue: Record<ResellerShortagePolicy, string>
@@ -352,7 +356,6 @@ export interface NorenMessages {
     cartLabelTag: string
     accountMaskTag: string
     pollingLiveLabel: string
-    refundRequested: string
     refundApproved: string
     refundNotice: string
     refundDeclinedNotice: string
@@ -369,8 +372,8 @@ export interface NorenMessages {
     createdAtLabel: string
     deliveriesTitle: string
     deliveriesEmpty: string
-    deliveriesPending: string
     reveal: string
+    hide: string
     copyCode: string
     copied: string
     copyAllCodes: string
@@ -388,15 +391,12 @@ export interface NorenMessages {
     needsInputNote: string
     needsInputSubmit: string
     needsInputSuccess: string
-    needsInputBadge: string
     needsInputUpdate: (label?: string) => string
     needsInputUpdateOptional: (label?: string) => string
     needsInputUpdateHint: string
     cancelOrder: string
     cancelOrderWarning: string
     cancelOrderConfirm: string
-    cancelRequestedBadge: string
-    keepOrder: string
     requestRefund: string
     requestRefundWarning: string
     requestRefundConfirm: string

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Alert,
-  Anchor,
   Badge,
   Button,
   CloseButton,
@@ -13,7 +12,6 @@ import {
   DataList,
   Group,
   Loader,
-  NativeSelect,
   Paper,
   Stack,
   Text,
@@ -26,19 +24,15 @@ import type {
   ResellerLocale,
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
-import { isAwaitingInput, orderStateColor } from '@misebako/ui/order-status'
 import { EmptyStatePanel } from '@misebako/ui/catalog'
-import { OrderTable } from '@misebako/ui/order-table'
-import { CheckoutLink, PendingCheckoutTable } from '@misebako/ui/pending-checkout-table'
-import { BookOpen, Check, Copy, LogOut, Search, Trash2 } from 'lucide-react'
-import { OfferPriceText } from '@/components/checkout/checkout-amounts'
+import { BookOpen, Check, Copy, LogOut, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { OrderHistoryTable } from '@/components/orders/order-history-table'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { forgetRecentOrders, readRecentOrders, rememberRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
-
-type StatusFilter = 'all' | 'open' | 'DELIVERED' | 'RELEASED' | 'REFUNDED'
+import { orderHistoryGroups, type StatusFilter } from '@/shared/order-history'
 
 export function OrdersClient({
   locale,
@@ -74,6 +68,7 @@ export function OrdersClient({
   const [searchInput, setSearchInput] = useState(initialSearchOrderId ?? '')
   const [activeSearchOrderId, setActiveSearchOrderId] = useState<string | null>(initialSearchOrderId)
   const [searching, setSearching] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
@@ -114,12 +109,12 @@ export function OrdersClient({
   }, [router, locale, t.loadError])
 
   const hasOpenOrders = useMemo(
-    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING')),
+    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED')),
     [ordersData],
   )
 
   useEffect(() => {
-    if (!hasOpenOrders || signingOut || searching) return
+    if (!hasOpenOrders || signingOut || searching || refreshing) return
     const controller = new AbortController()
     async function poll() {
       await fetchOrders(activeSearchOrderId, controller.signal)
@@ -130,13 +125,24 @@ export function OrdersClient({
       controller.abort()
       clearTimeout(timer)
     }
-  }, [hasOpenOrders, signingOut, searching, activeSearchOrderId, fetchOrders])
+  }, [hasOpenOrders, signingOut, searching, refreshing, activeSearchOrderId, fetchOrders])
+
+  async function handleRefresh() {
+    if (refreshing || searching || signingOut) return
+    setRefreshing(true)
+    try {
+      await fetchOrders(activeSearchOrderId)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   async function handleSearchSubmit(event: FormEvent) {
     event.preventDefault()
-    if (searching) return
+    if (searching || refreshing || signingOut) return
     const trimmed = searchInput.trim() || null
     setSearching(true)
+    setStatusFilter('all')
     setActiveSearchOrderId(trimmed)
     try {
       await fetchOrders(trimmed)
@@ -174,14 +180,15 @@ export function OrdersClient({
     }
   }
 
-  const filteredOrders = useMemo(() => {
-    const orders = ordersData?.orders ?? []
-    if (statusFilter === 'all') return orders
-    if (statusFilter === 'open') {
-      return orders.filter(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED')
-    }
-    return orders.filter(o => o.status === statusFilter)
-  }, [ordersData?.orders, statusFilter])
+  const groups = useMemo(() => ordersData ? orderHistoryGroups(ordersData, statusFilter) : [], [ordersData, statusFilter])
+  const filters: { value: StatusFilter; label: string }[] = [
+    { value: 'all', label: t.allStatuses },
+    { value: 'awaiting', label: t.awaitingPayment },
+    { value: 'open', label: t.openStatuses },
+    { value: 'DELIVERED', label: t.statusLabel.DELIVERED },
+    { value: 'RELEASED', label: t.statusLabel.RELEASED },
+    { value: 'REFUNDED', label: t.statusLabel.REFUNDED },
+  ]
 
   return (
     <Stack gap="lg">
@@ -193,11 +200,16 @@ export function OrdersClient({
             <Text size="sm" c="dimmed">
               {t.signedInAs}: <strong>{ordersData.email}</strong>
             </Text>
+            <Button size="xs" variant="default" leftSection={<RefreshCw size={14} aria-hidden />}
+              loading={refreshing} disabled={searching || signingOut} onClick={handleRefresh}>
+              {norenMessages[locale].account.refresh}
+            </Button>
             <Button
               variant="default"
               size="xs"
               leftSection={<LogOut size={14} aria-hidden />}
               loading={signingOut}
+              disabled={searching || refreshing}
               onClick={handleSignOut}
             >
               {t.signOut}
@@ -229,35 +241,17 @@ export function OrdersClient({
             </Paper>
           )}
 
-          {!!ordersData.pendingCheckouts?.length && (
-            <Stack gap="xs">
-              <Title order={2}>{t.pendingCheckouts}</Title>
-              <Text c="dimmed" size="sm">{t.resumeCheckoutHint}</Text>
-              <PendingCheckoutTable
-                labels={{ heading: t.pendingCheckouts, product: t.productLabel, amount: t.amountColumn, status: t.statusColumn, actions: t.actionsColumn }}
-                rows={ordersData.pendingCheckouts.map(checkout => ({
-                  id: checkout.id,
-                  title: checkout.items.map(item => `${item.title} × ${item.quantity}`).join(' · '),
-                  description: new Date(checkout.createdAt).toLocaleDateString(locale, { timeZone: 'UTC' }),
-                  amount: formatPrice(BigInt(checkout.totalMinor), checkout.currency, locale),
-                  status: checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment,
-                  color: 'blue',
-                  actions: <CheckoutLink href={checkout.checkoutUrl}>{t.resumeCheckout}</CheckoutLink>,
-                }))}
-              />
-            </Stack>
-          )}
-
           <form onSubmit={handleSearchSubmit}>
             <Group align="end" gap="xs" wrap="wrap">
               <TextInput
-                label={t.orderNumber}
-                description={t.searchOrderHint}
-                placeholder={t.searchOrderPlaceholder}
+                label={ordersData.orderGroups ? t.searchLabel : t.itemId}
+                description={ordersData.orderGroups ? t.searchBothHint : t.searchOrderHint}
+                placeholder={ordersData.orderGroups ? '#ABCD1234' : t.searchOrderPlaceholder}
                 leftSection={<Search size={15} aria-hidden />}
                 rightSection={
                   searchInput ? (
                     <CloseButton
+                      disabled={searching || refreshing || signingOut}
                       onClick={() => {
                         if (activeSearchOrderId) {
                           void handleResetSearch()
@@ -274,11 +268,11 @@ export function OrdersClient({
                 flex="1 1 260px"
                 maw={420}
               />
-              <Button type="submit" variant="default" loading={searching}>
+              <Button type="submit" variant="default" loading={searching} disabled={refreshing || signingOut}>
                 {t.searchOrderAction}
               </Button>
               {activeSearchOrderId && !searchInput && (
-                <Button type="button" variant="subtle" onClick={handleResetSearch} disabled={searching}>
+                <Button type="button" variant="subtle" onClick={handleResetSearch} disabled={searching || refreshing || signingOut}>
                   {t.clearSearch}
                 </Button>
               )}
@@ -296,15 +290,14 @@ export function OrdersClient({
             <Alert color="red" variant="light" role="alert">
               <Group justify="space-between" align="center" gap="sm" wrap="wrap">
                 <Text size="sm">{loadError}</Text>
-                <Button size="xs" variant="default" onClick={() => void fetchOrders(activeSearchOrderId)}>
+                <Button size="xs" variant="default" onClick={handleRefresh} loading={refreshing} disabled={searching || signingOut}>
                   {t.retryLoad}
                 </Button>
               </Group>
             </Alert>
           )}
 
-          {ordersData.orders.length === 0 && !activeSearchOrderId ? (
-            !ordersData.pendingCheckouts?.length && (
+          {ordersData.orders.length === 0 && !ordersData.pendingCheckouts?.length && !activeSearchOrderId ? (
               <EmptyStatePanel
                 icon={<BookOpen aria-hidden="true" />}
                 title={t.emptyOrders}
@@ -315,29 +308,18 @@ export function OrdersClient({
                   </Button>
                 }
               />
-            )
           ) : (
             <Stack gap="sm">
-              <Group justify="space-between" align="end" wrap="wrap" gap="sm">
-                <NativeSelect
-                  label={t.filterLabel}
-                  size="sm"
-                  value={statusFilter}
-                  onChange={e => setStatusFilter(e.currentTarget.value as StatusFilter)}
-                  data={[
-                    { value: 'all', label: t.allStatuses },
-                    { value: 'open', label: t.openStatuses },
-                    { value: 'DELIVERED', label: t.statusLabel.DELIVERED },
-                    { value: 'RELEASED', label: t.statusLabel.RELEASED },
-                    { value: 'REFUNDED', label: t.statusLabel.REFUNDED },
-                  ]}
-                />
-                <Text size="xs" c="dimmed">
-                  {t.orderCount(filteredOrders.length)}
-                </Text>
+              <Group gap={4} role="group" aria-label={t.filterLabel}>
+                {filters.map(filter => (
+                  <Button key={filter.value} size="xs" variant={statusFilter === filter.value ? 'light' : 'subtle'}
+                    aria-pressed={statusFilter === filter.value} onClick={() => setStatusFilter(filter.value)}>
+                    {filter.label}
+                  </Button>
+                ))}
               </Group>
 
-              {filteredOrders.length === 0 ? (
+              {groups.length === 0 ? (
                 <EmptyStatePanel
                   icon={<BookOpen aria-hidden="true" />}
                   title={activeSearchOrderId ? t.noOrdersMatchFor(activeSearchOrderId) : t.noOrdersMatch}
@@ -353,89 +335,7 @@ export function OrdersClient({
                     </Button>
                   }
                 />
-              ) : (
-                <OrderTable
-                  label={t.title}
-                  headers={{ product: t.productLabel, amount: t.amountColumn, status: t.statusColumn, actions: t.actionsColumn }}
-                  rows={filteredOrders.map(order => {
-                    const flags = (
-                      <>
-                        {order.cancelRequested && (order.status === 'PENDING' || order.status === 'WAITING') && (
-                          <Badge variant="light" color="gray" size="xs">
-                            {t.cancelRequestedBadge}
-                          </Badge>
-                        )}
-                        {order.refundState === 'REQUESTED' && (
-                          <Badge variant="light" color="orange" size="xs">
-                            {t.refundRequested}
-                          </Badge>
-                        )}
-                      </>
-                    )
-                    return {
-                      key: order.id,
-                      title: (
-                        <Anchor component={Link} href={`/orders/${order.id}`} fw={600} size="sm">
-                          {order.title}
-                        </Anchor>
-                      ),
-                      badges: isAwaitingInput(order) && (
-                        <Badge variant="light" color="orange" size="sm">
-                          {t.needsInputBadge}
-                        </Badge>
-                      ),
-                      meta: (
-                        <>
-                          <time dateTime={order.createdAt} suppressHydrationWarning>
-                            {new Intl.DateTimeFormat(locale, {
-                              dateStyle: 'medium',
-                              timeStyle: 'short',
-                            }).format(new Date(order.createdAt))}
-                          </time>
-                          {' · '}
-                          {t.quantityText(order.quantity)}
-                          {order.cartLabel ? ` · ${order.cartLabel}` : ''}
-                          {order.accountMask ? ` · ${order.accountMask}` : ''}
-                        </>
-                      ),
-                      compactSummary: (
-                        <>
-                          <OfferPriceText
-                            minor={order.totalMinor}
-                            currency={order.currency}
-                            size="sm"
-                            fw={400}
-                            showBaseWhenConverted={false}
-                          />
-                          <Text size="xs" c="dimmed">/</Text>
-                          <Text size="sm" c="dimmed">{t.statusLabel[order.status]}</Text>
-                          {flags}
-                        </>
-                      ),
-                      amount: <OfferPriceText minor={order.totalMinor} currency={order.currency} size="sm" fw={400} />,
-                      status: (
-                        <>
-                          <Badge variant="light" color={orderStateColor(order.status)}>
-                            {t.statusLabel[order.status]}
-                          </Badge>
-                          {flags}
-                        </>
-                      ),
-                      action: (
-                        <Button
-                          component={Link}
-                          href={`/orders/${order.id}`}
-                          variant={isAwaitingInput(order) ? 'light' : 'default'}
-                          color={isAwaitingInput(order) ? 'orange' : undefined}
-                          aria-label={t.viewOrderFor(order.title)}
-                        >
-                          {t.viewOrder}
-                        </Button>
-                      ),
-                    }
-                  })}
-                />
-              )}
+              ) : <OrderHistoryTable key={activeSearchOrderId} groups={groups} locale={locale} expandMatches={!!activeSearchOrderId} />}
             </Stack>
           )}
         </Stack>
@@ -458,7 +358,7 @@ export function OrdersClient({
                   {confirmForget ? (
                     <Group gap="xs">
                       <Button size="xs" variant="default" onClick={() => setConfirmForget(false)}>
-                        {norenMessages[locale].account.cancel}
+                        {norenMessages[locale].region.back}
                       </Button>
                       <Button
                         size="xs"
