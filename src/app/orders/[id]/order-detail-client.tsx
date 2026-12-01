@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import {
   Alert,
   Anchor,
-  Badge,
   Button,
   Code,
   Collapse,
@@ -28,7 +27,8 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
-import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState, orderStateColor } from '@misebako/ui/order-status'
+import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
+import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
@@ -341,9 +341,9 @@ export function OrderDetailClient({
               )}
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
-                <Badge variant="light" size="lg" color={orderStateColor(displayState)}>
+                <StatusBadge size="lg" tone={orderStateTone(displayState)}>
                   {t.statusLabel[displayState]}
-                </Badge>
+                </StatusBadge>
               </Group>
 
               <Group gap="xs" wrap="wrap" align="center">

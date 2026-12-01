@@ -17,16 +17,20 @@ import { getServerPreferences } from '@/server/request-context'
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await getServerPreferences()
   const catalogRes = await getRequestCatalog(locale)
-  const storeName = catalogRes.state === 'ok'
-    ? catalogRes.catalog.store.name
-    : norenMessages[locale].nav.defaultStoreName
+  const store = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const storeName = store?.name ?? norenMessages[locale].nav.defaultStoreName
+  const iconUrl = store?.iconUrl?.trim() || null
   return {
     title: {
       default: storeName,
       template: `%s - ${storeName}`,
     },
     description: norenMessages[locale].footer.description,
-    icons: { icon: '/store-default.svg' },
+    icons: {
+      icon: iconUrl
+        ? { url: iconUrl, type: 'image/png', sizes: '64x64' }
+        : { url: '/store-default.svg', type: 'image/svg+xml' },
+    },
   }
 }
 

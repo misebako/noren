@@ -1,35 +1,64 @@
+import { resellerOriginalRefundInputSchema } from '@misebako/sdk/schemas'
 import { z } from 'zod'
-import { getNorenEnv } from '@/server/env'
+import { jsonUpstreamError, localizedResellerClient, unauthorizedSessionResponse, unconfiguredResponse } from '@/server/route-helpers'
 import { readBuyerTokenFromCookieHeader } from '@/server/session-cookies'
-import { unauthorizedSessionResponse, unconfiguredResponse } from '@/server/route-helpers'
 
-const mutation = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('request'), previousCase: z.uuid().optional(), amountMinor: z.string().regex(/^[1-9]\d{0,18}$/) }),
-  z.strictObject({ action: z.literal('withdraw'), caseId: z.uuid() }),
-])
+const NO_STORE_HEADERS = { 'cache-control': 'private, no-store' }
 
-async function handle(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
   const { id } = await context.params
-  if (!z.uuid().safeParse(id).success) return Response.json({ code: 'invalid_request' }, { status: 400 })
-  const config = getNorenEnv()
-  if (!config.configured) return unconfiguredResponse()
-  const token = readBuyerTokenFromCookieHeader(request.headers.get('cookie'))
-  if (!token) return unauthorizedSessionResponse()
-  let body: string | undefined
-  if (request.method === 'POST') {
-    if (request.headers.get('origin') !== new URL(request.url).origin) return Response.json({ code: 'forbidden' }, { status: 403 })
-    const parsed = mutation.safeParse(await request.json().catch(() => null))
-    if (!parsed.success) return Response.json({ code: 'invalid_request' }, { status: 400 })
-    body = JSON.stringify(parsed.data)
+  if (!z.uuid().safeParse(id).success) {
+    return Response.json({ code: 'invalid_request' }, { status: 400 })
   }
+  const client = await localizedResellerClient(request)
+  if (!client) return unconfiguredResponse()
+
+  const buyerToken = readBuyerTokenFromCookieHeader(request.headers.get('cookie'))
+  if (!buyerToken) return unauthorizedSessionResponse()
+
   try {
-    const result = await fetch(`${config.upstreamOrigin}/api/v1/reseller-edge/orders/${id}/original-refund`, { method: request.method, body,
-      headers: { authorization: `Bearer ${config.apiKey}`, 'x-reseller-buyer-token': token, 'content-type': 'application/json' },
-      redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
-    if (result.status >= 300 && result.status < 400) {
-      return Response.json({ code: 'upstream_unreachable' }, { status: 502 })
-    }
-    return new Response(result.body, { status: result.status, headers: { 'content-type': 'application/json', 'cache-control': 'private, no-store' } })
-  } catch { return Response.json({ code: 'upstream_unreachable' }, { status: 502 }) }
+    const result = await client.getBuyerOriginalRefund(id, buyerToken)
+    return Response.json(result, { headers: NO_STORE_HEADERS })
+  } catch (err) {
+    return jsonUpstreamError(err)
+  }
 }
-export { handle as GET, handle as POST }
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params
+  if (!z.uuid().safeParse(id).success) {
+    return Response.json({ code: 'invalid_request' }, { status: 400 })
+  }
+  if (request.headers.get('origin') !== new URL(request.url).origin) {
+    return Response.json({ code: 'forbidden' }, { status: 403 })
+  }
+  const client = await localizedResellerClient(request)
+  if (!client) return unconfiguredResponse()
+
+  const buyerToken = readBuyerTokenFromCookieHeader(request.headers.get('cookie'))
+  if (!buyerToken) return unauthorizedSessionResponse()
+
+  let raw: unknown
+  try {
+    raw = await request.json()
+  } catch {
+    return Response.json({ code: 'invalid_request' }, { status: 400 })
+  }
+  const parsed = resellerOriginalRefundInputSchema.safeParse(raw)
+  if (!parsed.success) {
+    return Response.json({ code: 'invalid_request' }, { status: 400 })
+  }
+
+  try {
+    const result = await client.updateBuyerOriginalRefund(id, parsed.data, buyerToken)
+    return Response.json(result, { headers: NO_STORE_HEADERS })
+  } catch (err) {
+    return jsonUpstreamError(err)
+  }
+}

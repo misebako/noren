@@ -5,18 +5,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Alert,
   Anchor,
-  Box,
-  Breadcrumbs,
   Button,
-  Grid,
   Group,
   Modal,
   NumberInput,
-  Paper,
   Stack,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core'
 import { richTextSchema } from '@misebako/sdk/rich-text'
 import type {
@@ -26,7 +21,8 @@ import type {
 } from '@misebako/sdk/schemas'
 import { DeliveryNote } from '@misebako/ui/delivery-note'
 import { PromoCodeInput } from '@misebako/ui/cart'
-import { RichContent } from '@misebako/ui/rich-text'
+import { useOfferClock } from '@misebako/ui/offer-price'
+import { ProductDetailLayout, VariantSelector } from '@misebako/ui/product-detail'
 import { ArrowRight, Check } from 'lucide-react'
 import { CartItemBadge, useCart } from '@/components/checkout/cart-provider'
 import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/checkout-amounts'
@@ -49,7 +45,7 @@ import {
   quantityLimit,
   splitVariantOptionsAndModes,
 } from '@/shared/catalog'
-import { StockBadge, useCatalogClock } from './product-card'
+import { StockBadge } from './product-card'
 import { ProductGallery } from './product-gallery'
 
 export function ProductDetails({
@@ -73,7 +69,7 @@ export function ProductDetails({
 }) {
   const { add, countFor, hydrated } = useCart()
   const { baseCurrency, currency, missingRate } = useDisplayPrices()
-  const nowMs = useCatalogClock()
+  const nowMs = useOfferClock()
   const prodT = norenMessages[locale].product
   const storeT = norenMessages[locale].storefront
   const cartT = norenMessages[locale].cart
@@ -250,30 +246,31 @@ export function ProductDetails({
   const promoVerified = Boolean(promoCodeInput.trim() && promoPreviewState.value?.promoCode)
   const checkoutBlockedByPromo = Boolean(promoCodeInput.trim() && (promoPreviewState.loading || promoPreviewState.errorCode))
 
+  const breadcrumbs = [
+    { label: navT.products, href: '/products' },
+    ...(activeItem.categorySlug && activeItem.categoryName
+      ? [{ label: activeItem.categoryName, href: `/products?category=${encodeURIComponent(activeItem.categorySlug)}` }]
+      : []),
+    { label: title },
+  ]
+
+  const priceUntilNote = !configurable && !stale && activeItem.priceUntil
+    ? storeT.priceValidUntil(
+        new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
+      )
+    : undefined
+
   return (
-    <Stack gap="lg">
-      <Breadcrumbs>
-        <Anchor component={Link} href="/products">
-          {navT.products}
-        </Anchor>
-        {activeItem.categorySlug && activeItem.categoryName && (
-          <Anchor component={Link} href={`/products?category=${encodeURIComponent(activeItem.categorySlug)}`}>
-            {activeItem.categoryName}
-          </Anchor>
-        )}
-        <Text component="span" fz="inherit" c="dimmed" aria-current="page" lineClamp={1}>
-          {title}
-        </Text>
-      </Breadcrumbs>
-
-      {stale && (
-        <Alert color="orange" variant="light">
-          {prodT.stalePriceNotice}
-        </Alert>
-      )}
-
-      <Grid gap={{ base: 'lg', md: 'xl' }}>
-        <Grid.Col span={{ base: 12, sm: 5 }}>
+    <>
+      <ProductDetailLayout
+        LinkComponent={Link}
+        breadcrumbs={breadcrumbs}
+        notice={stale ? (
+          <Alert color="orange" variant="light">
+            {prodT.stalePriceNotice}
+          </Alert>
+        ) : null}
+        gallery={
           <ProductGallery
             href={productUrl(activeItem)}
             images={images}
@@ -281,218 +278,166 @@ export function ProductDetails({
             locale={locale}
             initialImageId={initialImageId}
           />
-        </Grid.Col>
-
-        <Grid.Col span={{ base: 12, sm: 7 }}>
-          <Stack gap="lg" pos={{ sm: 'sticky' }} top="var(--mantine-spacing-lg)">
-            <Stack gap="xs" align="start">
-              <StockBadge item={activeItem} locale={locale} nowMs={nowMs} />
-              <Title order={1}>{title}</Title>
-            </Stack>
-
-            {activeItem.description && (
-              <Text c="dimmed" style={{ whiteSpace: 'pre-line' }}>
-                {activeItem.description}
+        }
+        stockBadge={<StockBadge item={activeItem} locale={locale} nowMs={nowMs} />}
+        title={title}
+        description={activeItem.description}
+        selectors={(
+          <>
+            <VariantSelector
+              LinkComponent={Link}
+              label={prodT.variant}
+              ariaCurrent="true"
+              linkProps={{ scroll: false }}
+              items={options.map(option => ({
+                key: option.skuId,
+                label: itemVariantTitle(option),
+                href: productUrl(option),
+                active: (option.optionKey ?? option.skuId) === (activeItem.optionKey ?? activeItem.skuId),
+                unavailable: !isAvailableForOrder(option),
+              }))}
+            />
+            <VariantSelector
+              LinkComponent={Link}
+              label={prodT.purchaseModeLabel}
+              ariaCurrent="page"
+              linkProps={{ scroll: false }}
+              items={modes.map(modeVariant => ({
+                key: modeVariant.skuId,
+                label: prodT.fulfillmentMode[modeVariant.fulfillmentMode],
+                href: productUrl(modeVariant),
+                active: modeVariant.skuId === activeItem.skuId,
+                unavailable: !isAvailableForOrder(modeVariant),
+              }))}
+            />
+          </>
+        )}
+        buyPanel={(
+          <Stack gap="md">
+            {activeItem.retailUnitMinor !== null ? (
+              <OfferPriceText
+                minor={activeItem.retailUnitMinor}
+                compareAtMinor={activeItem.compareAtUnitMinor}
+                size="xl"
+                fw={700}
+                showSavingsBadge
+                priceUntilNote={priceUntilNote}
+              />
+            ) : (
+              <Text size="md" fw={600}>
+                {storeT.dynamicPriceLabel}
               </Text>
             )}
 
-            {options.length > 1 && (
-              <Stack gap={6}>
-                <Text fw={500} size="sm">
-                  {prodT.variant}
-                </Text>
-                <Group gap="xs" wrap="wrap" component="nav" aria-label={prodT.variant}>
-                  {options.map(option => {
-                    const active = (option.optionKey ?? option.skuId) === (activeItem.optionKey ?? activeItem.skuId)
-                    const vAvailable = isAvailableForOrder(option)
-                    return (
-                      <Button
-                        key={option.skuId}
-                        component={Link}
-                        href={productUrl(option)}
-                        scroll={false}
-                        variant={active ? 'light' : 'default'}
-                        aria-current={active ? 'true' : undefined}
-                        style={!vAvailable && !active ? { opacity: 0.65 } : undefined}
-                      >
-                        {itemVariantTitle(option)}
-                      </Button>
-                    )
-                  })}
-                </Group>
-              </Stack>
-            )}
+            <DeliveryNote kind={deliveryKind(activeItem)}>{prodT.delivery[deliveryKind(activeItem)]}</DeliveryNote>
 
-            {modes.length > 1 && (
-              <Stack gap={6}>
-                <Text size="sm" fw={500}>
-                  {prodT.purchaseModeLabel}
-                </Text>
-                <Group gap="xs" wrap="wrap" component="nav" aria-label={prodT.purchaseModeLabel}>
-                  {modes.map(modeVariant => {
-                    const active = modeVariant.skuId === activeItem.skuId
-                    const vAvailable = isAvailableForOrder(modeVariant)
-                    return (
-                      <Button
-                        key={modeVariant.skuId}
-                        component={Link}
-                        href={productUrl(modeVariant)}
-                        scroll={false}
-                        variant={active ? 'light' : 'default'}
-                        aria-current={active ? 'page' : undefined}
-                        style={!vAvailable && !active ? { opacity: 0.65 } : undefined}
-                      >
-                        {prodT.fulfillmentMode[modeVariant.fulfillmentMode]}
-                      </Button>
-                    )
-                  })}
-                </Group>
-              </Stack>
-            )}
+            {!configurable ? (
+              <Stack gap="sm">
+                <Group align="end" justify="space-between" wrap="wrap" gap="md">
+                  <NumberInput
+                    label={prodT.quantity}
+                    min={1}
+                    max={maxQty}
+                    clampBehavior="none"
+                    allowDecimal={false}
+                    allowNegative={false}
+                    value={qty}
+                    disabled={!purchaseReady}
+                    maw={320}
+                    styles={{ wrapper: { width: 110 } }}
+                    inputWrapperOrder={['label', 'input', 'description', 'error']}
+                    description={qtyHint}
+                    error={qtyOverMax ? prodT.quantityOverMax(maxQty) : undefined}
+                    onChange={val => {
+                      setQty(val)
+                      setCartNotice(null)
+                    }}
+                  />
 
-            <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }} className="misebako-buy-panel">
-              <Stack gap="md">
-                {activeItem.retailUnitMinor !== null ? (
-                  <Stack gap={4}>
-                    <OfferPriceText
-                      minor={activeItem.retailUnitMinor}
-                      compareAtMinor={activeItem.compareAtUnitMinor}
-                      size="xl"
-                      fw={700}
-                      showSavingsBadge
-                    />
-                    {!configurable && !stale && activeItem.priceUntil && (
-                      <Text size="xs" c="dimmed">
-                        {storeT.priceValidUntil(
-                          new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(activeItem.priceUntil)),
-                        )}
-                      </Text>
-                    )}
-                  </Stack>
+                  {validQty && qtyNum > 1 && lineTotalBig !== null && (
+                    <Stack gap={2} align="flex-end">
+                      <Text size="xs" c="dimmed">{prodT.total}</Text>
+                      <OfferPriceText minor={lineTotalBig} size="xl" fw={700} align="flex-end" />
+                    </Stack>
+                  )}
+                </Group>
+
+                <Group grow maw={420}>
+                  <Button
+                    variant="default"
+                    disabled={!purchaseReady || !validQty}
+                    onClick={handleAddToCart}
+                  >
+                    {prodT.addToCart}
+                  </Button>
+                  <Button
+                    disabled={!purchaseReady || !validQty}
+                    onClick={() => {
+                      setError(null)
+                      setFixedModalOpen(true)
+                    }}
+                    rightSection={<ArrowRight size={16} aria-hidden />}
+                  >
+                    {prodT.checkoutNow}
+                  </Button>
+                </Group>
+
+                {cartNotice && (cartNotice.color === 'teal' ? (
+                  <Group gap="xs" role="status">
+                    <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
+                    <Text size="sm">{cartNotice.text}</Text>
+                    <Anchor component={Link} href="/cart" size="sm" fw={500}>
+                      {cartT.viewCart}
+                    </Anchor>
+                  </Group>
                 ) : (
-                  <Text size="md" fw={600}>
-                    {storeT.dynamicPriceLabel}
+                  <Text size="sm" c="red" role="alert">
+                    {cartNotice.text}
                   </Text>
-                )}
-
-                <DeliveryNote kind={deliveryKind(activeItem)}>{prodT.delivery[deliveryKind(activeItem)]}</DeliveryNote>
-
-                {!configurable ? (
-                  <Stack gap="sm">
-                    <Group align="end" justify="space-between" wrap="wrap" gap="md">
-                      <NumberInput
-                        label={prodT.quantity}
-                        min={1}
-                        max={maxQty}
-                        clampBehavior="none"
-                        allowDecimal={false}
-                        allowNegative={false}
-                        value={qty}
-                        disabled={!purchaseReady}
-                        maw={320}
-                        styles={{ wrapper: { width: 110 } }}
-                        inputWrapperOrder={['label', 'input', 'description', 'error']}
-                        description={qtyHint}
-                        error={qtyOverMax ? prodT.quantityOverMax(maxQty) : undefined}
-                        onChange={val => {
-                          setQty(val)
-                          setCartNotice(null)
-                        }}
-                      />
-
-                      {validQty && qtyNum > 1 && lineTotalBig !== null && (
-                        <Stack gap={2} align="flex-end">
-                          <Text size="xs" c="dimmed">{prodT.total}</Text>
-                          <OfferPriceText minor={lineTotalBig} size="xl" fw={700} align="flex-end" />
-                        </Stack>
-                      )}
+                ))}
+              </Stack>
+            ) : (
+              <Stack gap="sm">
+                <Button
+                  w="fit-content"
+                  disabled={!purchaseReady}
+                  rightSection={<ArrowRight size={16} aria-hidden />}
+                  onClick={() => setQuoteModalOpen(true)}
+                >
+                  {prodT.configureAndQuote}
+                </Button>
+                {cartNotice ? (
+                  cartNotice.color === 'teal' ? (
+                    <Group gap="xs" role="status">
+                      <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
+                      <Text size="sm">{cartNotice.text}</Text>
+                      <Anchor component={Link} href="/cart" size="sm" fw={500}>
+                        {cartT.viewCart}
+                      </Anchor>
                     </Group>
-
-                    <Group grow maw={420}>
-                      <Button
-                        variant="default"
-                        disabled={!purchaseReady || !validQty}
-                        onClick={handleAddToCart}
-                      >
-                        {prodT.addToCart}
-                      </Button>
-                      <Button
-                        disabled={!purchaseReady || !validQty}
-                        onClick={() => {
-                          setError(null)
-                          setFixedModalOpen(true)
-                        }}
-                        rightSection={<ArrowRight size={16} aria-hidden />}
-                      >
-                        {prodT.checkoutNow}
-                      </Button>
-                    </Group>
-
-                    {cartNotice && (cartNotice.color === 'teal' ? (
-                      <Group gap="xs" role="status">
-                        <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
-                        <Text size="sm">{cartNotice.text}</Text>
-                        <Anchor component={Link} href="/cart" size="sm" fw={500}>
-                          {cartT.viewCart}
-                        </Anchor>
-                      </Group>
-                    ) : (
-                      <Text size="sm" c="red" role="alert">
-                        {cartNotice.text}
-                      </Text>
-                    ))}
-                  </Stack>
+                  ) : (
+                    <Text size="sm" c="red" role="alert">
+                      {cartNotice.text}
+                    </Text>
+                  )
                 ) : (
-                  <Stack gap="sm">
-                    <Button
-                      w="fit-content"
-                      disabled={!purchaseReady}
-                      rightSection={<ArrowRight size={16} aria-hidden />}
-                      onClick={() => setQuoteModalOpen(true)}
-                    >
-                      {prodT.configureAndQuote}
-                    </Button>
-                    {cartNotice ? (
-                      cartNotice.color === 'teal' ? (
-                        <Group gap="xs" role="status">
-                          <Check size={16} color="var(--mantine-color-teal-text)" aria-hidden="true" />
-                          <Text size="sm">{cartNotice.text}</Text>
-                          <Anchor component={Link} href="/cart" size="sm" fw={500}>
-                            {cartT.viewCart}
-                          </Anchor>
-                        </Group>
-                      ) : (
-                        <Text size="sm" c="red" role="alert">
-                          {cartNotice.text}
-                        </Text>
-                      )
-                    ) : (
-                      <CartItemBadge locale={locale} skuId={activeItem.skuId} />
-                    )}
-                  </Stack>
+                  <CartItemBadge locale={locale} skuId={activeItem.skuId} />
                 )}
               </Stack>
-            </Paper>
+            )}
           </Stack>
-        </Grid.Col>
-      </Grid>
-
-      {missingRate && (
-        <Text size="sm" c="dimmed">
-          {regionT.missingRate(currency, baseCurrency)}
-        </Text>
-      )}
-
-      {parsedDetails.success && (
-        <Paper component="section" withBorder p={{ base: 'md', sm: 'xl' }} aria-labelledby="product-details">
-          <Title id="product-details" order={2} size="h3" mb="md">
-            {prodT.productDetails}
-          </Title>
-          <Box maw="78ch">
-            <RichContent value={parsedDetails.data} lang={locale} />
-          </Box>
-        </Paper>
-      )}
+        )}
+        afterGrid={missingRate ? (
+          <Text size="sm" c="dimmed">
+            {regionT.missingRate(currency, baseCurrency)}
+          </Text>
+        ) : null}
+        details={parsedDetails.success ? {
+          heading: prodT.productDetails,
+          content: parsedDetails.data,
+          locale,
+        } : null}
+      />
 
       {!configurable && lineTotalBig !== null && (
         <Modal
@@ -603,6 +548,6 @@ export function ProductDetails({
           replacePriceRequestId={replacePriceRequestId ?? undefined}
         />
       )}
-    </Stack>
+    </>
   )
 }

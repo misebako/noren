@@ -1,12 +1,13 @@
 'use client'
 
-import { Badge, Group, Stack, Text, type TextProps } from '@mantine/core'
-import { formatMoney } from '@misebako/sdk/money'
+import type { ReactNode } from 'react'
+import type { TextProps } from '@mantine/core'
 import {
   CheckoutAmounts,
   QuoteSummaryCard,
   type CheckoutAmountsRate,
 } from '@misebako/ui/checkout-amounts'
+import { OfferPrice } from '@misebako/ui/offer-price'
 import { norenMessages } from '@/i18n'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 
@@ -20,6 +21,7 @@ export function OfferPriceText({
   truncate = false,
   showBaseWhenConverted = true,
   showSavingsBadge = false,
+  priceUntilNote,
   ...rest
 }: {
   minor: string | bigint
@@ -29,58 +31,30 @@ export function OfferPriceText({
   truncate?: boolean
   showBaseWhenConverted?: boolean
   showSavingsBadge?: boolean
+  priceUntilNote?: ReactNode
 } & Omit<TextProps, 'children'>) {
-  const { locale, baseCurrency, formatAmount } = useDisplayPrices()
-  const amountBig = typeof minor === 'bigint' ? minor : BigInt(minor)
-  const compareBig = compareAtMinor !== undefined && compareAtMinor !== null
-    ? (typeof compareAtMinor === 'bigint' ? compareAtMinor : BigInt(compareAtMinor))
-    : null
-  const showCompareAt = compareBig !== null && compareBig > amountBig
-  const savingsPct = showCompareAt && compareBig > 0n
-    ? Number(((compareBig - amountBig) * 100n) / compareBig)
-    : 0
+  const { locale, baseCurrency, activeRate } = useDisplayPrices()
   const targetCurrency = currency ?? baseCurrency
-  const formatted = formatAmount(amountBig, targetCurrency)
-  const formattedCompare = showCompareAt ? formatAmount(compareBig, targetCurrency) : null
-  const primaryText = formatted.isConverted ? `≈ ${formatted.primary}` : formatted.primary
-  const baseText = showBaseWhenConverted && formatted.isConverted
-    ? formatMoney(amountBig, targetCurrency, locale)
+  const rate: CheckoutAmountsRate | null = targetCurrency === baseCurrency && activeRate
+    ? { currency: activeRate.currency, factorE8: activeRate.factorE8, rounding: activeRate.rounding }
     : null
 
   return (
-    <Stack gap={0} align={align}>
-      <Group gap={6} align="baseline" wrap="wrap" justify={align === 'flex-end' ? 'flex-end' : 'flex-start'}>
-        <Text
-          size={size}
-          fw={fw}
-          truncate={truncate}
-          title={truncate ? primaryText : undefined}
-          {...rest}
-        >
-          {primaryText}
-        </Text>
-        {formattedCompare && (
-          <Text component="del" size="xs" c="dimmed">
-            {formattedCompare.primary}
-          </Text>
-        )}
-        {showSavingsBadge && savingsPct >= 1 && (
-          <Badge size="xs" variant="light" color="teal">
-            −{savingsPct}%
-          </Badge>
-        )}
-      </Group>
-      {baseText && (
-        <Text
-          size="xs"
-          c="dimmed"
-          truncate={truncate}
-          title={truncate ? baseText : undefined}
-        >
-          {baseText}
-        </Text>
-      )}
-    </Stack>
+    <OfferPrice
+      minor={minor}
+      compareAtMinor={compareAtMinor}
+      currency={targetCurrency}
+      locale={locale}
+      rate={rate}
+      size={size}
+      fw={fw}
+      align={align}
+      truncate={truncate}
+      showBaseWhenConverted={showBaseWhenConverted}
+      showSavingsBadge={showSavingsBadge}
+      priceUntilNote={priceUntilNote}
+      {...rest}
+    />
   )
 }
 

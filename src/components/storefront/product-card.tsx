@@ -1,11 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
 import { Text } from '@mantine/core'
 import { formatMoney } from '@misebako/sdk/money'
 import type { ResellerCatalogItem, ResellerLocale } from '@misebako/sdk/schemas'
 import { ProductCard, ProductCardGrid, ProductCardPrice, StockBadge as SharedStockBadge } from '@misebako/ui/catalog'
+import { useOfferClock } from '@misebako/ui/offer-price'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { norenMessages } from '@/i18n'
@@ -18,15 +18,7 @@ import {
 } from '@/shared/catalog'
 
 export function useCatalogClock(intervalMs = 1000) {
-  const [nowMs, setNowMs] = useState<number | null>(null)
-
-  useEffect(() => {
-    setNowMs(Date.now())
-    const timer = setInterval(() => setNowMs(Date.now()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs])
-
-  return nowMs
+  return useOfferClock(undefined, intervalMs)
 }
 
 export function StockBadge({

@@ -22,6 +22,7 @@ import {
   type ResellerLocale,
   type ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
+import { FaqAccordion } from '@misebako/ui/info-page'
 import { HelpCircle, Search } from 'lucide-react'
 import { HelpArticleCards } from '@/components/storefront/help-article-cards'
 import { norenMessages } from '@/i18n'
@@ -44,12 +45,26 @@ export function HelpClient({
 }) {
   const t = norenMessages[locale].help
   const storeT = norenMessages[locale].storefront
+  const customFaq = store?.faq && store.faq.groups.length > 0 ? store.faq : null
+  const allFaqs = useMemo(
+    () => (customFaq
+      ? customFaq.groups.flatMap((group, gIdx) =>
+          group.items.map((item, iIdx) => ({
+            id: `custom-${gIdx}-${iIdx}`,
+            topic: group.title,
+            question: item.question,
+            answer: item.answer,
+          })),
+        )
+      : t.faqs),
+    [customFaq, t.faqs],
+  )
   const [query, setQuery] = useState(initialQuery)
   const [topic, setTopic] = useState<string>(() => {
     if (!initialCategory) return 'all'
     const bySlug = articleCategories.find(c => c.slug === initialCategory)?.name
     if (bySlug) return bySlug
-    if (t.faqs.some(f => f.topic === initialCategory)) return initialCategory
+    if (allFaqs.some(f => f.topic === initialCategory)) return initialCategory
     return 'all'
   })
 
@@ -58,14 +73,14 @@ export function HelpClient({
     for (const cat of articleCategories) {
       if (cat.name) unique.add(cat.name)
     }
-    for (const item of t.faqs) {
+    for (const item of allFaqs) {
       unique.add(item.topic)
     }
     return [
       { value: 'all', label: t.allTopics },
       ...Array.from(unique).map(name => ({ value: name, label: name })),
     ]
-  }, [articleCategories, t.faqs, t.allTopics])
+  }, [articleCategories, allFaqs, t.allTopics])
 
   const filteredArticles = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -83,7 +98,7 @@ export function HelpClient({
 
   const filteredFaqs = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return t.faqs.filter(item => {
+    return allFaqs.filter(item => {
       if (topic !== 'all' && item.topic !== topic) return false
       if (!q) return true
       return (
@@ -92,7 +107,7 @@ export function HelpClient({
         || item.topic.toLowerCase().includes(q)
       )
     })
-  }, [t.faqs, topic, query])
+  }, [allFaqs, topic, query])
 
   const faqGroups = useMemo(() => {
     const grouped = new Map<string, typeof filteredFaqs>()
@@ -183,26 +198,11 @@ export function HelpClient({
 
           {filteredArticles.length > 0 && faqGroups.length > 0 && <Divider />}
 
-          {faqGroups.length > 0 && (
-            <Stack component="section" gap="md">
-              <Title order={2} size="h3">{storeT.quickFaqHeading}</Title>
-              {faqGroups.map(group => (
-                <Stack key={group.groupTitle} gap="xs">
-                  <Text size="sm" fw={600} c="dimmed">{group.groupTitle}</Text>
-                  {group.items.map(item => (
-                    <Paper component="details" key={item.id} withBorder radius="md" px="md">
-                      <Text component="summary" py="sm" fw={500} style={{ cursor: 'pointer' }}>
-                        {item.question}
-                      </Text>
-                      <Text pb="md" size="sm" c="dimmed" lh={1.7} maw="68ch" style={{ whiteSpace: 'pre-line' }}>
-                        {item.answer}
-                      </Text>
-                    </Paper>
-                  ))}
-                </Stack>
-              ))}
-            </Stack>
-          )}
+          <FaqAccordion
+            heading={storeT.quickFaqHeading}
+            lang={customFaq?.locale}
+            groups={faqGroups.map(group => ({ title: group.groupTitle, items: group.items }))}
+          />
         </Stack>
       )}
 

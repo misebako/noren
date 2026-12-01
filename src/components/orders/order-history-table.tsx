@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { Anchor, Badge, Button, Group } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
 import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas'
-import { orderItemDisplayState, orderStateColor } from '@misebako/ui/order-status'
+import { orderItemDisplayState } from '@misebako/ui/order-status'
 import { OrderTable, type OrderTableGroup, type OrderTableRow } from '@misebako/ui/order-table'
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
+import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { norenMessages } from '@/i18n'
 import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/order-history'
@@ -23,9 +24,9 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
       key: item.id,
       title: <Anchor component={Link} href={`/products/${encodeURIComponent(item.skuId)}`} fw={600} size="sm">{item.title}</Anchor>,
       meta: [showDate ? date(item.createdAt) : '', t.quantityText(item.quantity), item.cartLabel, item.accountMask].filter(Boolean).join(' · '),
-      compactSummary: <>{price(false)}<Badge size="sm" variant="light" color={orderStateColor(state)}>{t.statusLabel[state]}</Badge></>,
+      compactSummary: <>{price(false)}<StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge></>,
       amount: price(true),
-      status: <Badge variant="light" color={orderStateColor(state)}>{t.statusLabel[state]}</Badge>,
+      status: <StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge>,
       action: <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
         color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>,
     }
@@ -36,6 +37,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
     const awaiting = checkout && awaitingPayment(checkout)
     const headingState = !checkout ? t.paid : awaiting ? t.awaitingPayment : t.statusLabel.RELEASED
     const color = !checkout ? 'teal' : awaiting ? 'blue' : 'gray'
+    const tone = !checkout ? 'success' : awaiting ? 'progress' : 'neutral'
     const total = formatPrice(BigInt(group.totalMinor), group.currency, locale)
     const quantity = (checkout?.items ?? group.items).reduce((sum, item) => sum + item.quantity, 0)
     const items = checkout?.items ?? group.items
@@ -56,9 +58,9 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
         meta: !group.orderId && date(group.createdAt),
         note: resumable && <small>{t.resumeCheckoutHint}</small>,
         amount: total,
-        status: <Badge variant="light" color={color}>{resumable
+        status: <StatusBadge tone={tone}>{resumable
           ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment
-          : t.checkoutRecordState[checkout.state]}</Badge>,
+          : t.checkoutRecordState[checkout.state]}</StatusBadge>,
         action: resumable && <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,
       }] : group.items.map(item => itemRow(item, !group.orderId)),
     }

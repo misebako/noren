@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
-import { Anchor, Stack, Text, Title } from '@mantine/core'
+import { Anchor, Stack, Title } from '@mantine/core'
 import { mailtoHref } from '@misebako/sdk/schemas'
+import { InfoArticleLayout } from '@misebako/ui/info-page'
+import { RichContent } from '@misebako/ui/rich-text'
 import { norenMessages } from '@/i18n'
 import { getRequestCatalog } from '@/server/edge-cache'
 import { getServerLocale } from '@/server/request-context'
@@ -9,7 +11,13 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale()
-  return { title: norenMessages[locale].privacy.title }
+  const t = norenMessages[locale].privacy
+  const catalogRes = await getRequestCatalog(locale)
+  const custom = catalogRes.state === 'ok' ? catalogRes.catalog.store.privacyPage : null
+  return {
+    title: custom?.title ?? t.title,
+    description: custom?.intro ?? t.subtitle,
+  }
 }
 
 export default async function PrivacyPage({
@@ -22,29 +30,25 @@ export default async function PrivacyPage({
   const t = norenMessages[locale].privacy
   const catalogRes = await getRequestCatalog(locale)
   const store = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const custom = store?.privacyPage ?? null
 
   return (
-    <Stack component="article" maw="68ch" mx="auto" py={{ base: 'xs', sm: 'lg' }} gap="xl">
-      <Stack gap="sm">
-        <Title order={1}>{t.title}</Title>
-        <Text size="lg">{t.subtitle}</Text>
-      </Stack>
-
-      {t.sections.map(section => (
-        <Stack component="section" key={section.title} gap="xs">
-          <Title order={2} size="h3">{section.title}</Title>
-          <Text lh={1.7}>{section.body}</Text>
-        </Stack>
-      ))}
-
-      {store?.supportEmail && (
+    <InfoArticleLayout
+      title={custom?.title ?? t.title}
+      titleLang={custom?.title ? custom.locale : undefined}
+      intro={custom?.intro ?? t.subtitle}
+      introLang={custom?.intro ? custom.locale : undefined}
+      sections={custom?.body ? undefined : t.sections.map(section => ({ heading: section.title, body: section.body }))}
+      footer={store?.supportEmail ? (
         <Stack component="section" aria-labelledby="contact" align="start" gap="xs">
           <Title order={2} size="h3" id="contact">{t.contactHeading}</Title>
           <Anchor href={mailtoHref(store.supportEmail)}>
             {store.supportEmail}
           </Anchor>
         </Stack>
-      )}
-    </Stack>
+      ) : null}
+    >
+      {custom?.body ? <RichContent value={custom.body} lang={custom.locale} /> : null}
+    </InfoArticleLayout>
   )
 }

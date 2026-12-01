@@ -1,9 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { formatConversion, formatPrice } from '@misebako/sdk/money'
 import type { ResellerDisplayRate, ResellerLocale } from '@misebako/sdk/schemas'
+import {
+  DisplayCurrencyProvider,
+  useDisplayCurrency,
+  useOptionalDisplayCurrency,
+  type DisplayCurrencyRate,
+} from '@misebako/ui/display-currency'
 import { RegionMenu as SharedRegionMenu } from '@misebako/ui/region-menu'
 import { localeLabels, norenMessages, supportedLocales } from '@/i18n'
 import { CURRENCY_COOKIE_NAME, LOCALE_COOKIE_NAME } from '@/shared/cookie-names'
@@ -23,13 +29,13 @@ export interface DisplayPricesContextValue {
   currency: string
   baseCurrency: string
   currencies: string[]
-  rates: ResellerDisplayRate[]
-  activeRate: ResellerDisplayRate | null
+  rates: DisplayCurrencyRate[]
+  activeRate: DisplayCurrencyRate | null
   missingRate: boolean
   formatAmount: (minor: string | bigint, sourceCurrency?: string) => FormattedDisplayPrice
 }
 
-const DisplayPricesContext = createContext<DisplayPricesContextValue | null>(null)
+const DisplayLocaleContext = createContext<ResellerLocale>('en-US')
 
 export function DisplayPricesProvider({
   locale,
@@ -48,45 +54,78 @@ export function DisplayPricesProvider({
   renderedAt?: number
   children: ReactNode
 }) {
-  const [clock, setClock] = useState(() => renderedAt ?? Date.now())
-  const now = renderedAt !== undefined ? Math.max(renderedAt, clock) : clock
+  const router = useRouter()
 
-  const liveRates = useMemo(
-    () => rates.filter(r => r.currency !== baseCurrency && Date.parse(r.expiresAt) > now),
-    [rates, baseCurrency, now],
+  const menuCurrencies = useMemo(
+    () => Array.from(new Set([baseCurrency, ...currencies, ...FALLBACK_CURRENCIES])),
+    [baseCurrency, currencies],
   )
 
-  const earliestExpiry = useMemo(
-    () => liveRates.reduce((min, r) => Math.min(min, Date.parse(r.expiresAt)), Infinity),
-    [liveRates],
+  const normalizedInitial = useMemo(() => {
+    if (!initialCurrency) return null
+    if (
+      initialCurrency === baseCurrency
+      || currencies.includes(initialCurrency)
+      || rates.some(r => r.currency === initialCurrency)
+    ) {
+      return initialCurrency
+    }
+    return baseCurrency
+  }, [initialCurrency, baseCurrency, currencies, rates])
+
+  const handleSelectCurrency = useCallback((next: string) => {
+    const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `${CURRENCY_COOKIE_NAME}=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+    router.refresh()
+  }, [router])
+
+  return (
+    <DisplayLocaleContext.Provider value={locale}>
+      <DisplayCurrencyProvider
+        baseCurrency={baseCurrency}
+        initialCurrency={normalizedInitial}
+        currencies={menuCurrencies}
+        rates={rates}
+        renderedAt={renderedAt}
+        onSelectCurrency={handleSelectCurrency}
+      >
+        {children}
+      </DisplayCurrencyProvider>
+    </DisplayLocaleContext.Provider>
   )
+}
 
-  useEffect(() => {
-    if (!Number.isFinite(earliestExpiry)) return
-    const delay = Math.min(2_147_483_647, Math.max(1, earliestExpiry - Date.now()))
-    const timer = setTimeout(() => setClock(Date.now()), delay)
-    return () => clearTimeout(timer)
-  }, [earliestExpiry, clock])
+export function useDisplayPrices(): DisplayPricesContextValue {
+  const locale = useContext(DisplayLocaleContext)
+  const ctx = useOptionalDisplayCurrency()
 
-  const effectiveCurrency = initialCurrency && (initialCurrency === baseCurrency || currencies.includes(initialCurrency) || liveRates.some(r => r.currency === initialCurrency))
-    ? initialCurrency
-    : baseCurrency
+  return useMemo<DisplayPricesContextValue>(() => {
+    if (!ctx) {
+      return {
+        locale,
+        currency: 'USD',
+        baseCurrency: 'USD',
+        currencies: ['USD'],
+        rates: [],
+        activeRate: null,
+        missingRate: false,
+        formatAmount: (minor, cur = 'USD') => {
+          const text = formatPrice(typeof minor === 'bigint' ? minor : BigInt(minor), cur, locale)
+          return { primary: text, base: text, isConverted: false }
+        },
+      }
+    }
 
-  const value = useMemo<DisplayPricesContextValue>(() => {
-    const rateMatch = effectiveCurrency !== baseCurrency
-      ? liveRates.find(r => r.currency === effectiveCurrency) ?? null
-      : null
-    const missingRate = effectiveCurrency !== baseCurrency && !rateMatch
-
+    const { baseCurrency, targetCurrency, selectedCurrency, currencies, rates, activeRate, missingRate } = ctx
     const formatAmount = (minor: string | bigint, sourceCurrency = baseCurrency): FormattedDisplayPrice => {
       const amount = typeof minor === 'bigint' ? minor : BigInt(minor)
       const baseText = formatPrice(amount, sourceCurrency, locale)
-      if (sourceCurrency === baseCurrency && rateMatch) {
+      if (sourceCurrency === baseCurrency && activeRate) {
         return {
           primary: formatConversion(amount, sourceCurrency, {
-            currency: rateMatch.currency,
-            factorE8: rateMatch.factorE8,
-            rounding: rateMatch.rounding,
+            currency: activeRate.currency,
+            factorE8: activeRate.factorE8,
+            rounding: activeRate.rounding,
           }, locale),
           base: baseText,
           isConverted: true,
@@ -99,52 +138,25 @@ export function DisplayPricesProvider({
       }
     }
 
-    const menuCurrencies = Array.from(new Set([baseCurrency, ...currencies, ...FALLBACK_CURRENCIES]))
-
     return {
       locale,
-      currency: effectiveCurrency,
+      currency: missingRate && targetCurrency ? targetCurrency : selectedCurrency,
       baseCurrency,
-      currencies: menuCurrencies,
-      rates: liveRates,
-      activeRate: rateMatch,
+      currencies,
+      rates,
+      activeRate,
       missingRate,
       formatAmount,
     }
-  }, [locale, baseCurrency, effectiveCurrency, currencies, liveRates])
-
-  return (
-    <DisplayPricesContext.Provider value={value}>
-      {children}
-    </DisplayPricesContext.Provider>
-  )
-}
-
-export function useDisplayPrices(): DisplayPricesContextValue {
-  const ctx = useContext(DisplayPricesContext)
-  if (!ctx) {
-    return {
-      locale: 'en-US',
-      currency: 'USD',
-      baseCurrency: 'USD',
-      currencies: ['USD'],
-      rates: [],
-      activeRate: null,
-      missingRate: false,
-      formatAmount: (minor, cur = 'USD') => {
-        const text = formatPrice(typeof minor === 'bigint' ? minor : BigInt(minor), cur, 'en-US')
-        return { primary: text, base: text, isConverted: false }
-      },
-    }
-  }
-  return ctx
+  }, [ctx, locale])
 }
 
 const localeOptions = supportedLocales.map(code => ({ code, name: localeLabels[code] }))
 
 export function RegionMenu() {
   const router = useRouter()
-  const { locale, currency, baseCurrency, currencies, rates } = useDisplayPrices()
+  const locale = useContext(DisplayLocaleContext)
+  const { baseCurrency, selectedCurrency, targetCurrency, missingRate, currencies, rates, chooseCurrency } = useDisplayCurrency()
   const t = norenMessages[locale].region
 
   const availableCurrencies = useMemo(
@@ -162,15 +174,10 @@ export function RegionMenu() {
         document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
         router.refresh()
       }}
-      selectedCurrency={currency}
+      selectedCurrency={missingRate && targetCurrency ? targetCurrency : selectedCurrency}
       currencies={currencies}
       availableCurrencies={availableCurrencies}
-      onCurrencyChange={next => {
-        if (!availableCurrencies.has(next)) return
-        const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
-        document.cookie = `${CURRENCY_COOKIE_NAME}=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
-        router.refresh()
-      }}
+      onCurrencyChange={chooseCurrency}
       labels={{
         region: t.title,
         regionAriaLabel: t.ariaLabel,
