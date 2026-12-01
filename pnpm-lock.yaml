@@ -176,8 +176,8 @@ importers:
         specifier: ^0.2.10
         version: 0.2.10
       '@misebako/ui':
-        specifier: ^0.4.3
-        version: 0.4.3(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.4.4
+        version: 0.4.4(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: 1.78.0
         version: 1.78.0(@types/react@19.3.3)(react@19.3.1)
@@ -670,11 +670,11 @@ packages:
       rollup: '>=2'
 
   '@misebako/sdk@0.2.10':
-    resolution: {integrity: sha512-fgTGTdrquHN5Jmoj2XvcAarGidO5DXhw47f4YBtaXTETiw8HomLP3fBDdBS5X+Pl7/mIy3zEXybc/uALi+5xlQ==}
+    resolution: {integrity: sha512-p00Tfs4llspSle6s6eu2+/DuI9ELdGRqSMGE7pDPIPhWqxLJjahe5MnBsmrMdJFhEtTRQK+17GViHWWgHkR09Q==}
     engines: {node: '>=24'}
 
-  '@misebako/ui@0.4.3':
-    resolution: {integrity: sha512-vZKAqrXjzBPR8YtVSQOEoFqSRl9v6Nw8jDpZhKqRNbp51d7C74B26aapnxszVZfBjXoryMAZ+HyfLDVyl3EJfQ==}
+  '@misebako/ui@0.4.4':
+    resolution: {integrity: sha512-w2pXTFLhzCzQiRbgkYwp4pLD2YYxPLbWICjgnPg9U3mt1hk5GRQPvRMN6L/DILIJNqz4c9n5YHKc8lIHENoNvQ==}
     engines: {node: '>=24'}
     peerDependencies:
       '@mantine/core': ^9.0.0
@@ -2888,7 +2888,7 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@misebako/ui@0.4.3(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@misebako/ui@0.4.4(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@mantine/core': 9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@mantine/hooks': 9.8.2(react@19.3.1)
