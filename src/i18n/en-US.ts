@@ -495,6 +495,18 @@ export const enUSMessages: NorenMessages = {
     botCheckRequired: 'Complete the security check before requesting a verification code.',
     orderCount: count => `${count} ${count === 1 ? 'Item' : 'Items'}`,
   },
+  originalRefund: {
+    title: 'Original Payment Refund', request: 'Request', withdraw: 'Withdraw', amount: 'Requested Amount',
+    wire: 'Amount to Original Payment Method', available: 'Available to Refund',
+    hint: 'You cannot spend the requested amount while it is under review. You can withdraw the request before an admin approves it.',
+    closeHint: 'Submitting this request closes this item. You cannot retry delivery afterward.',
+    closeRequest: 'Close Item and Request Refund', withdrawHint: 'Withdrawing returns the requested amount to your balance.',
+    unavailable: 'Unable to load refund status. Check your connection and try again.',
+    range: (minimum, maximum) => `Enter an amount from ${minimum} to ${maximum}.`,
+    states: { AVAILABLE: 'Available to Request', PENDING: 'Awaiting Review', APPROVED: 'Approved, Not Submitted',
+      PROCESSING: 'Awaiting Provider Confirmation', SUCCEEDED: 'Refund Confirmed', REJECTED: 'Declined — Returned to Balance',
+      WITHDRAWN: 'Withdrawn — Returned to Balance', FAILED: 'Failed — Returned to Balance' },
+  },
   botCheck: {
     failed: 'Complete a new security check and try again.',
     unavailable: 'The security check is unavailable. Try again later.',

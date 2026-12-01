@@ -1,4 +1,4 @@
-import type { ResellerCheckoutRecord, ResellerOrderState, ResellerShortagePolicy } from '@misebako/sdk/schemas'
+import type { ResellerCheckoutRecord, ResellerOrderState, ResellerOriginalRefundResponse, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
 export interface HelpFaqItem {
@@ -408,6 +408,21 @@ export interface NorenMessages {
     invalidOtpLength: string
     botCheckRequired: string
     orderCount: (count: number) => string
+  }
+  originalRefund: {
+    title: string
+    request: string
+    withdraw: string
+    amount: string
+    wire: string
+    available: string
+    hint: string
+    closeHint: string
+    closeRequest: string
+    withdrawHint: string
+    unavailable: string
+    range: (minimum: string, maximum: string) => string
+    states: Record<NonNullable<ResellerOriginalRefundResponse['details']>['state'], string>
   }
   botCheck: {
     failed: string
