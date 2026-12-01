@@ -8,6 +8,7 @@ Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built w
 - **Localized Storefront & Display FX:** Server-rendered catalog (`/products`, `/products/[skuId]`, `/products/p/[productId]`), search, help center (`/help`, `/help/[slug]`), referral attribution (`/r/[code]`), automatic locale resolution (`en-US`, `zh-CN`, `zh-HK`), display-currency conversion, and light/dark/auto appearance switching.
 - **Cart, Dynamic Quotes & Checkout Handoff:** Fixed-price and dynamic quote-form cart items (`/cart`, `/api/price-requests`, `/api/cart/configured`), promo-code preview, and idempotent checkout creation (`/api/checkout`) handing off to the upstream Misebako payment page.
 - **My Orders:** Expand an order to see its items, search by order number or full item ID, and reopen an unpaid checkout. Product names open the catalog; **View** opens item details (`/orders/[id]`) for delivered codes, missing information, cancellation, and refund requests. Older upstream servers without order groups show individual items.
+- While a payment is pending, the list refreshes automatically. A numbered checkout that expires moves from **Awaiting Payment** to **Closed**; expand it to see why it closed. Closed checkouts have no **Pay** action.
 - **Account:** Email OTP login, main-store authentication handoff, device sign-out, and phone binding or rebinding (`/account`).
 
 ## Prerequisites

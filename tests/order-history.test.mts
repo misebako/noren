@@ -37,5 +37,27 @@ test('legacy items and unpaid intents never display their IDs as order numbers',
   const awaiting = orderHistoryGroups({ ...history, pendingCheckouts: [{ ...pending, orderId: reference, state: 'AWAITING_PAYMENT' }] }, 'awaiting')
   assert.equal(awaiting.length, 1)
   assert.equal(awaiting[0].orderId, reference)
-  assert.equal(awaiting[0].checkout?.checkoutUrl, pending.checkoutUrl)
+  assert.deepEqual(awaiting[0].checkout, { ...pending, orderId: reference, state: 'AWAITING_PAYMENT' })
+})
+
+test('a checkout moves from awaiting to closed under the same order number', () => {
+  const { checkoutUrl, ...summary } = pending
+  const closed = { ...summary, state: 'EXPIRED' as const, orderId: reference }
+  const awaiting = { ...summary, state: 'AWAITING_PAYMENT' as const, orderId: reference, checkoutUrl }
+  const before = orderHistoryGroups({ ...history, pendingCheckouts: [awaiting] }, 'awaiting')[0]
+  const waiting = { ...history, orders: [], checkoutHistory: [{ ...closed, state: 'AWAITING_PAYMENT' as const }] }
+  assert.equal(orderHistoryGroups(waiting, 'awaiting')[0].key, before.key)
+  assert.deepEqual(orderHistoryGroups(waiting, 'RELEASED'), [])
+  for (const state of ['EXPIRED', 'CANCELLED', 'FALLBACK_WALLET'] as const) {
+    const data = { ...history, orders: [], checkoutHistory: [{ ...closed, state }] }
+    const after = orderHistoryGroups(data, 'RELEASED')
+    assert.deepEqual(orderHistoryGroups(data, 'all'), after)
+    assert.deepEqual(orderHistoryGroups(data, 'awaiting'), [])
+    assert.deepEqual(orderHistoryGroups(data, 'open'), [])
+    assert.equal(after.length, 1)
+    assert.equal(after[0].key, before.key)
+    assert.equal(after[0].orderId, before.orderId)
+    assert.equal(after[0].checkout?.state, state)
+    assert.ok(after[0].checkout && !('checkoutUrl' in after[0].checkout))
+  }
 })

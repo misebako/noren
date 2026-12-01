@@ -9,7 +9,7 @@ import { OrderTable, type OrderTableGroup, type OrderTableRow } from '@misebako/
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { norenMessages } from '@/i18n'
-import { orderRef, type OrderHistoryGroup } from '@/shared/order-history'
+import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/order-history'
 
 export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; expandMatches: boolean }) {
   const t = norenMessages[locale].orders
@@ -32,6 +32,10 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
   }
   const sections: OrderTableGroup[] = groups.map(group => {
     const { checkout } = group
+    const resumable = checkout && 'checkoutUrl' in checkout
+    const awaiting = checkout && awaitingPayment(checkout)
+    const headingState = !checkout ? t.paid : awaiting ? t.awaitingPayment : t.statusLabel.RELEASED
+    const color = !checkout ? 'teal' : awaiting ? 'blue' : 'gray'
     const total = formatPrice(BigInt(group.totalMinor), group.currency, locale)
     const quantity = (checkout?.items ?? group.items).reduce((sum, item) => sum + item.quantity, 0)
     const items = checkout?.items ?? group.items
@@ -41,7 +45,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
       heading: group.orderId ? {
         title: t.orderRef(orderRef(group.orderId)), date: date(group.createdAt),
         count: items.length > 1 ? t.orderCount(quantity) : undefined,
-        status: <Badge component="span" variant="light" color={checkout ? 'blue' : 'teal'}>{checkout ? t.awaitingPayment : t.paid}</Badge>,
+        status: <Badge component="span" variant="light" color={color}>{headingState}</Badge>,
         totalLabel: t.totalPaidLabel, total,
       } : undefined,
       rows: checkout ? [{
@@ -50,10 +54,12 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
           ? <Anchor key={index} component={Link} size="sm" fw={600} href={`/products/${encodeURIComponent(item.skuId)}`}>{item.title} × {item.quantity}</Anchor>
           : <span key={index}>{item.title} × {item.quantity}</span>)}</Group>,
         meta: !group.orderId && date(group.createdAt),
-        note: <small>{t.resumeCheckoutHint}</small>,
+        note: resumable && <small>{t.resumeCheckoutHint}</small>,
         amount: total,
-        status: <Badge variant="light" color="blue">{checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment}</Badge>,
-        action: <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,
+        status: <Badge variant="light" color={color}>{resumable
+          ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment
+          : t.checkoutRecordState[checkout.state]}</Badge>,
+        action: resumable && <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,
       }] : group.items.map(item => itemRow(item, !group.orderId)),
     }
   })

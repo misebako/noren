@@ -32,7 +32,7 @@ import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { forgetRecentOrders, readRecentOrders, rememberRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
-import { orderHistoryGroups, type StatusFilter } from '@/shared/order-history'
+import { awaitingPayment, orderHistoryGroups, type StatusFilter } from '@/shared/order-history'
 
 export function OrdersClient({
   locale,
@@ -109,23 +109,39 @@ export function OrdersClient({
   }, [router, locale, t.loadError])
 
   const hasOpenOrders = useMemo(
-    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED')),
+    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.checkoutHistory?.some(awaitingPayment) ||
+      ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED')),
     [ordersData],
   )
 
+  const signedIn = ordersData !== null
   useEffect(() => {
-    if (!hasOpenOrders || signingOut || searching || refreshing) return
+    if (!signedIn || signingOut || searching || refreshing) return
     const controller = new AbortController()
-    async function poll() {
-      await fetchOrders(activeSearchOrderId, controller.signal)
-      if (!controller.signal.aborted) timer = setTimeout(poll, 3000)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let loading = false
+    function schedule() {
+      if (hasOpenOrders && !document.hidden && !controller.signal.aborted) timer = setTimeout(poll, 3000)
     }
-    let timer = setTimeout(poll, 3000)
+    async function poll() {
+      if (loading || document.hidden) return
+      loading = true
+      await fetchOrders(activeSearchOrderId, controller.signal)
+      loading = false
+      schedule()
+    }
+    function visibilityChanged() {
+      clearTimeout(timer)
+      if (!document.hidden) void poll()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', visibilityChanged)
     return () => {
       controller.abort()
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visibilityChanged)
     }
-  }, [hasOpenOrders, signingOut, searching, refreshing, activeSearchOrderId, fetchOrders])
+  }, [signedIn, hasOpenOrders, signingOut, searching, refreshing, activeSearchOrderId, fetchOrders])
 
   async function handleRefresh() {
     if (refreshing || searching || signingOut) return
@@ -297,7 +313,7 @@ export function OrdersClient({
             </Alert>
           )}
 
-          {ordersData.orders.length === 0 && !ordersData.pendingCheckouts?.length && !activeSearchOrderId ? (
+          {ordersData.orders.length === 0 && !ordersData.pendingCheckouts?.length && !ordersData.checkoutHistory?.length && !activeSearchOrderId ? (
               <EmptyStatePanel
                 icon={<BookOpen aria-hidden="true" />}
                 title={t.emptyOrders}

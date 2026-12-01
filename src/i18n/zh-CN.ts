@@ -363,6 +363,7 @@ export const zhCNMessages: NorenMessages = {
     resumeCheckoutHint: '请使用原浏览器支付或更换支付方式。',
     checkoutOpen: '待选择支付方式',
     awaitingPayment: '待支付',
+    checkoutRecordState: { AWAITING_PAYMENT: '等待支付结果', EXPIRED: '已过期', CANCELLED: '已取消', FALLBACK_WALLET: '已转入余额' },
     title: '我的订单',
     backToStore: '首页',
     signInTitle: '邮箱验证码查单',

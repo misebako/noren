@@ -1,4 +1,4 @@
-import type { ResellerBuyerOrdersResponse, ResellerOrderSummary, ResellerPendingCheckout } from '@misebako/sdk/schemas'
+import type { ResellerBuyerOrdersResponse, ResellerCheckoutRecord, ResellerOrderSummary, ResellerPendingCheckout } from '@misebako/sdk/schemas'
 
 export type StatusFilter = 'all' | 'awaiting' | 'open' | 'DELIVERED' | 'RELEASED' | 'REFUNDED'
 
@@ -9,7 +9,11 @@ export interface OrderHistoryGroup {
   totalMinor: string
   currency: string
   items: ResellerOrderSummary[]
-  checkout?: ResellerPendingCheckout
+  checkout?: ResellerPendingCheckout | ResellerCheckoutRecord
+}
+
+export function awaitingPayment(checkout: ResellerPendingCheckout | ResellerCheckoutRecord) {
+  return checkout.state === 'OPEN' || checkout.state === 'AWAITING_PAYMENT'
 }
 
 export function orderRef(id: string) {
@@ -31,13 +35,14 @@ export function orderHistoryGroups(data: ResellerBuyerOrdersResponse, filter: St
   for (const item of items.values()) {
     groups.push({ key: `item:${item.id}`, createdAt: item.createdAt, totalMinor: item.totalMinor, currency: item.currency, items: [item] })
   }
-  for (const checkout of data.pendingCheckouts ?? []) {
-    groups.push({ key: `pending:${checkout.id}`, orderId: checkout.orderId, createdAt: checkout.createdAt,
+  for (const checkout of [...(data.pendingCheckouts ?? []), ...(data.checkoutHistory ?? [])]) {
+    groups.push({ key: `checkout:${checkout.id}`, orderId: checkout.orderId, createdAt: checkout.createdAt,
       currency: checkout.currency, totalMinor: checkout.totalMinor, items: [], checkout })
   }
   return groups.filter(group => {
     if (filter === 'all') return true
-    if (filter === 'awaiting') return !!group.checkout
+    if (group.checkout) return awaitingPayment(group.checkout) ? filter === 'awaiting' : filter === 'RELEASED'
+    if (filter === 'awaiting') return false
     return group.items.some(item => filter === 'open'
       ? item.status === 'PENDING' || item.status === 'WAITING' || item.refundState === 'REQUESTED'
       : item.status === filter)

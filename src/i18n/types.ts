@@ -1,4 +1,4 @@
-import type { ResellerOrderState, ResellerShortagePolicy } from '@misebako/sdk/schemas'
+import type { ResellerCheckoutRecord, ResellerOrderState, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
 export interface HelpFaqItem {
@@ -305,6 +305,7 @@ export interface NorenMessages {
     resumeCheckoutHint: string
     checkoutOpen: string
     awaitingPayment: string
+    checkoutRecordState: Record<ResellerCheckoutRecord['state'], string>
     title: string
     backToStore: string
     signInTitle: string

@@ -2,8 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { database } from '../../../misebako/src/core/db'
+import { ensureRuntimeConfig } from '../../../misebako/src/core/config/runtime-config'
+import { quote } from '../../../misebako/src/modules/commerce/server/orders'
+import { issueGuest, withGuest } from '../../../misebako/src/modules/identity/server/auth/guest-session'
 import { claimPrice, finishPrice } from '../../../misebako/src/modules/pricing/server/input-prices'
 import { readEnvelope } from '../../../misebako/tests/fixtures/fixtures'
+import { createUnpaidOrder } from '../../../misebako/tests/fixtures/order-rows'
 
 const MAIN = process.env.NOREN_E2E_MAIN_URL!
 const NOREN = process.env.NOREN_E2E_URL!
@@ -244,9 +248,30 @@ async function checkGuestCheckoutRecovery(browser: Browser) {
       items: [{ skuId: 'studio-pass', quantity: 1 }], promoCode: 'NOREN10', locale: 'en-US',
     })
     assert.equal(checkout.status(), 200)
-    const desk = await reopenCheckout(await context.newPage(), (await checkout.json()).checkoutUrl, '32.40')
+    const history = await context.newPage()
+    const desk = await reopenCheckout(history, (await checkout.json()).checkoutUrl, '32.40')
     await desk.getByText(/32\.40/).first().waitFor()
     console.log('[PASS] Mobile Noren guest verified by email reopens the original discounted checkout from My Orders')
+    await desk.close()
+    await history.bringToFront()
+    const { pendingCheckouts: [draft] } = await (await context.request.get(`${NOREN}/api/orders`)).json()
+    await ensureRuntimeConfig()
+    const guest = await db.$transaction(tx => issueGuest(tx, email))
+    const order = await withGuest(guest, 'orders:create', async (tx, actor) => {
+      const snapshot = await quote(tx, actor, 'studio-pass', 1)
+      const order = await createUnpaidOrder(tx, actor.accountId, snapshot, [{ expiresAt: new Date(Date.now() + 15_000) }])
+      await tx.resellerCheckoutIntent.update({ where: { id: draft.id }, data: { state: 'AWAITING_PAYMENT', checkoutPaymentId: order.id } })
+      return order
+    })
+    const table = history.getByRole('table', { name: 'My Orders' })
+    const heading = table.getByRole('button', { name: `Order #${order.id.slice(0, 8).toUpperCase()}` })
+    await heading.waitFor()
+    await heading.waitFor({ state: 'hidden' })
+    await history.getByRole('button', { name: 'Closed', exact: true }).click()
+    await heading.click()
+    await table.getByText('Expired', { exact: true }).filter({ visible: true }).waitFor()
+    assert.equal(await table.getByRole('link', { name: 'Pay', exact: true }).count(), 0)
+    console.log('[PASS] An expired Noren order moves to Closed without reloading and has no Pay action')
   } finally {
     await context.close()
   }

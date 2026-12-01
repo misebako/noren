@@ -363,6 +363,7 @@ export const zhHKMessages: NorenMessages = {
     resumeCheckoutHint: '請用原來的瀏覽器付款或更換付款方式。',
     checkoutOpen: '待選擇付款方式',
     awaitingPayment: '待付款',
+    checkoutRecordState: { AWAITING_PAYMENT: '等待付款結果', EXPIRED: '已過期', CANCELLED: '已取消', FALLBACK_WALLET: '已轉入餘額' },
     title: '我的訂單',
     backToStore: '首頁',
     signInTitle: '電郵驗證碼查單',

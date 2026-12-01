@@ -363,6 +363,7 @@ export const enUSMessages: NorenMessages = {
     resumeCheckoutHint: 'Use the original browser to pay or change your payment method.',
     checkoutOpen: 'Ready to Pay',
     awaitingPayment: 'Awaiting Payment',
+    checkoutRecordState: { AWAITING_PAYMENT: 'Awaiting Payment Result', EXPIRED: 'Expired', CANCELLED: 'Cancelled', FALLBACK_WALLET: 'Credited to Balance' },
     title: 'My Orders',
     backToStore: 'Home',
     signInTitle: 'Look Up Orders by Email',
