@@ -161,6 +161,11 @@ export function OrderDetailClient({
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }
       if (!res.ok || !payload.order) {
         setActionError(localizedNorenError(locale, payload.code, t.actionError))
+        // The window closed while the page was open: reload so the refund action gives way to the closed notice.
+        if (payload.code === 'refund_window_expired') {
+          setConfirmAction(null)
+          await refreshOrder()
+        }
         return
       }
       setConfirmAction(null)
@@ -174,7 +179,9 @@ export function OrderDetailClient({
   }
 
   const canCancel = Boolean(order && openOrder && !order.cancelRequested && order.refundState === 'NONE')
-  const canRefund = Boolean(order && order.external && order.status === 'DELIVERED' && order.refundState === 'NONE')
+  // The server only sends refundUntil while the window is open by its own clock, so the buyer's clock never decides.
+  const canRefund = Boolean(order?.refundUntil && order.refundState === 'NONE')
+  const refundClosed = Boolean(order?.refundClosedAt && order.refundState === 'NONE')
 
   const partialRefundedBig = BigInt(order?.partialRefundedMinor ?? '0')
   const detailRows: Array<{ label: string; value: ReactNode }> = order
@@ -245,6 +252,18 @@ export function OrderDetailClient({
                 <time dateTime={order.deadline} suppressHydrationWarning>
                   {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
                     new Date(order.deadline),
+                  )}
+                </time>
+              ),
+            }]
+          : []),
+        ...(canRefund && order.refundUntil
+          ? [{
+              label: t.refundUntilLabel,
+              value: (
+                <time dateTime={order.refundUntil} suppressHydrationWarning>
+                  {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                    new Date(order.refundUntil),
                   )}
                 </time>
               ),
@@ -384,6 +403,11 @@ export function OrderDetailClient({
                 ))}
               </DataList>
 
+              {refundClosed && !actionError && (
+                <Alert color="gray" variant="light" mt="xs">
+                  {norenMessages[locale].errors.refund_window_expired}
+                </Alert>
+              )}
               {order.refundState === 'DECLINED' && (
                 <Alert color="gray" variant="light" mt="xs">
                   {order.reason === 'REFUND_CODE_CONSUMED' ? norenMessages[locale].errors.refund_code_consumed : t.refundDeclinedNotice}

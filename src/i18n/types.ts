@@ -356,6 +356,7 @@ export interface NorenMessages {
     policyLabel: string
     policyValue: Record<ResellerShortagePolicy, string>
     deadlineLabel: string
+    refundUntilLabel: string
     cartLabelTag: string
     accountMaskTag: string
     pollingLiveLabel: string
