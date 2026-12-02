@@ -1,6 +1,6 @@
 # Noren
 
-Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built with [vinext](https://github.com/cloudflare/vinext), React 19, Mantine 9, [`@misebako/sdk`](https://github.com/misebako/sdk), and [`@misebako/ui`](https://github.com/misebako/ui).
+Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built with [vinext](https://github.com/cloudflare/vinext), React 19, Mantine 9, [`@misebako/sdk`](https://github.com/misebako/packages/tree/main/packages/sdk), [`@misebako/i18n`](https://github.com/misebako/packages/tree/main/packages/i18n), and [`@misebako/ui`](https://github.com/misebako/packages/tree/main/packages/ui).
 
 ## Features
 
@@ -67,8 +67,9 @@ pnpm deploy      # Deploy to Cloudflare Workers via vinext
 
 ## Related Open-Source Projects
 
-- [`@misebako/sdk`](https://github.com/misebako/sdk) — Shared TypeScript contracts, money helpers, HMAC verification, and typed reseller edge client.
-- [`@misebako/ui`](https://github.com/misebako/ui) — Shared router-agnostic React 19 + Mantine 9 commerce UI components and themes.
+- [`@misebako/sdk`](https://github.com/misebako/packages/tree/main/packages/sdk) — Shared TypeScript contracts, money helpers, HMAC verification, and typed reseller edge client.
+- [`@misebako/i18n`](https://github.com/misebako/packages/tree/main/packages/i18n) — Shared zero-React buyer translations, API error messages, and locale negotiation helpers.
+- [`@misebako/ui`](https://github.com/misebako/packages/tree/main/packages/ui) — Shared router-agnostic React 19 + Mantine 9 commerce UI components and themes.
 
 ## License
 

@@ -2,27 +2,25 @@
 
 import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
-import { formatConversion, formatPrice } from '@misebako/sdk/money'
+import { sharedBuyerMessages } from '@misebako/i18n/all'
 import type { ResellerDisplayRate, ResellerLocale } from '@misebako/sdk/schemas'
 import {
   DisplayCurrencyProvider,
   useDisplayCurrency,
+  useFormattedDisplayPrice,
   useOptionalDisplayCurrency,
   type DisplayCurrencyRate,
+  type FormattedDisplayPrice,
 } from '@misebako/ui/display-currency'
+import { MisebakoMessagesProvider } from '@misebako/ui/messages'
 import { RegionMenu as SharedRegionMenu } from '@misebako/ui/region-menu'
-import { localeLabels, norenMessages, supportedLocales } from '@/i18n'
+import { localeLabels, supportedLocales } from '@/i18n'
 import { CURRENCY_COOKIE_NAME, LOCALE_COOKIE_NAME } from '@/shared/cookie-names'
 
 export { RegionMark } from '@misebako/ui/region-menu'
+export type { FormattedDisplayPrice }
 
 const FALLBACK_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CNY', 'HKD', 'TWD', 'SGD', 'KRW', 'AUD', 'CAD'] as const
-
-export interface FormattedDisplayPrice {
-  primary: string
-  base: string
-  isConverted: boolean
-}
 
 export interface DisplayPricesContextValue {
   locale: ResellerLocale
@@ -80,24 +78,27 @@ export function DisplayPricesProvider({
   }, [router])
 
   return (
-    <DisplayLocaleContext.Provider value={locale}>
-      <DisplayCurrencyProvider
-        baseCurrency={baseCurrency}
-        initialCurrency={normalizedInitial}
-        currencies={menuCurrencies}
-        rates={rates}
-        renderedAt={renderedAt}
-        onSelectCurrency={handleSelectCurrency}
-      >
-        {children}
-      </DisplayCurrencyProvider>
-    </DisplayLocaleContext.Provider>
+    <MisebakoMessagesProvider messages={sharedBuyerMessages[locale]}>
+      <DisplayLocaleContext.Provider value={locale}>
+        <DisplayCurrencyProvider
+          baseCurrency={baseCurrency}
+          initialCurrency={normalizedInitial}
+          currencies={menuCurrencies}
+          rates={rates}
+          renderedAt={renderedAt}
+          onSelectCurrency={handleSelectCurrency}
+        >
+          {children}
+        </DisplayCurrencyProvider>
+      </DisplayLocaleContext.Provider>
+    </MisebakoMessagesProvider>
   )
 }
 
 export function useDisplayPrices(): DisplayPricesContextValue {
   const locale = useContext(DisplayLocaleContext)
   const ctx = useOptionalDisplayCurrency()
+  const formatAmount = useFormattedDisplayPrice(locale)
 
   return useMemo<DisplayPricesContextValue>(() => {
     if (!ctx) {
@@ -109,35 +110,11 @@ export function useDisplayPrices(): DisplayPricesContextValue {
         rates: [],
         activeRate: null,
         missingRate: false,
-        formatAmount: (minor, cur = 'USD') => {
-          const text = formatPrice(typeof minor === 'bigint' ? minor : BigInt(minor), cur, locale)
-          return { primary: text, base: text, isConverted: false }
-        },
+        formatAmount,
       }
     }
 
     const { baseCurrency, targetCurrency, selectedCurrency, currencies, rates, activeRate, missingRate } = ctx
-    const formatAmount = (minor: string | bigint, sourceCurrency = baseCurrency): FormattedDisplayPrice => {
-      const amount = typeof minor === 'bigint' ? minor : BigInt(minor)
-      const baseText = formatPrice(amount, sourceCurrency, locale)
-      if (sourceCurrency === baseCurrency && activeRate) {
-        return {
-          primary: formatConversion(amount, sourceCurrency, {
-            currency: activeRate.currency,
-            factorE8: activeRate.factorE8,
-            rounding: activeRate.rounding,
-          }, locale),
-          base: baseText,
-          isConverted: true,
-        }
-      }
-      return {
-        primary: baseText,
-        base: baseText,
-        isConverted: false,
-      }
-    }
-
     return {
       locale,
       currency: missingRate && targetCurrency ? targetCurrency : selectedCurrency,
@@ -148,7 +125,7 @@ export function useDisplayPrices(): DisplayPricesContextValue {
       missingRate,
       formatAmount,
     }
-  }, [ctx, locale])
+  }, [ctx, locale, formatAmount])
 }
 
 const localeOptions = supportedLocales.map(code => ({ code, name: localeLabels[code] }))
@@ -157,7 +134,6 @@ export function RegionMenu() {
   const router = useRouter()
   const locale = useContext(DisplayLocaleContext)
   const { baseCurrency, selectedCurrency, targetCurrency, missingRate, currencies, rates, chooseCurrency } = useDisplayCurrency()
-  const t = norenMessages[locale].region
 
   const availableCurrencies = useMemo(
     () => new Set([baseCurrency, ...rates.map(r => r.currency)]),
@@ -178,20 +154,6 @@ export function RegionMenu() {
       currencies={currencies}
       availableCurrencies={availableCurrencies}
       onCurrencyChange={chooseCurrency}
-      labels={{
-        region: t.title,
-        regionAriaLabel: t.ariaLabel,
-        language: t.language,
-        currency: t.currency,
-        back: t.back,
-        search: t.search,
-        clearSearch: t.clearSearch,
-        noLanguage: t.noLanguage,
-        noLanguageFor: t.noLanguageFor,
-        noCurrency: t.noCurrency,
-        noCurrencyFor: t.noCurrencyFor,
-        missingFx: t.missingFx,
-      }}
     />
   )
 }

@@ -8,7 +8,6 @@ import {
   type CheckoutAmountsRate,
 } from '@misebako/ui/checkout-amounts'
 import { OfferPrice } from '@misebako/ui/offer-price'
-import { norenMessages } from '@/i18n'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 
 export function OfferPriceText({
@@ -72,7 +71,6 @@ export function NorenCheckoutAmounts({
   discount?: { code: string; savings: bigint }
 }) {
   const { locale, activeRate } = useDisplayPrices()
-  const prodT = norenMessages[locale].product
   const rate: CheckoutAmountsRate | null = activeRate
     ? { currency: activeRate.currency, factorE8: activeRate.factorE8, rounding: activeRate.rounding }
     : null
@@ -86,12 +84,6 @@ export function NorenCheckoutAmounts({
       calculator={calculator}
       rate={rate}
       discount={discount}
-      labels={{
-        subtotal: prodT.subtotal,
-        savings: prodT.savings,
-        holdAmount: prodT.holdAmount,
-        cartTotal: prodT.total,
-      }}
     />
   )
 }
@@ -116,7 +108,6 @@ export function NorenQuoteSummaryCard({
   discount?: { code: string; savings: bigint }
 }) {
   const { locale, activeRate } = useDisplayPrices()
-  const prodT = norenMessages[locale].product
   const rate: CheckoutAmountsRate | null = activeRate
     ? { currency: activeRate.currency, factorE8: activeRate.factorE8, rounding: activeRate.rounding }
     : null
@@ -135,17 +126,6 @@ export function NorenQuoteSummaryCard({
         reviewed: true,
         rate,
         discount,
-        labels: {
-          subtotal: prodT.subtotal,
-          savings: prodT.savings,
-          holdAmount: prodT.holdAmount,
-          cartTotal: prodT.total,
-        },
-      }}
-      labels={{
-        backorderBadge: prodT.backorderBadge,
-        targetAccount: prodT.targetAccount,
-        eligibility: prodT.eligibility,
       }}
     />
   )

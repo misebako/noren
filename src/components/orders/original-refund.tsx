@@ -90,21 +90,6 @@ export function OriginalRefund({ id, locale, status, refresh }: { id: string; lo
       busy={busy}
       error={error || undefined}
       onClearError={() => setError('')}
-      labels={{
-        title: text.title,
-        stateLabel: text.states[details.state],
-        amount: text.amount,
-        channelAmount: text.wire,
-        available: text.available,
-        request: text.request,
-        closeRequest: text.closeRequest,
-        withdraw: text.withdraw,
-        back: norenMessages[locale].region.back,
-        requestHint: text.hint,
-        closeHint: text.closeHint,
-        withdrawHint: text.withdrawHint,
-        amountRangeError: text.range,
-      }}
       onRequest={({ amountMinor, previousCase }) => submit({ action: 'request', amountMinor, previousCase })}
       onWithdraw={caseId => submit({ action: 'withdraw', caseId })}
     />

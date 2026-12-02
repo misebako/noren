@@ -1,33 +1,25 @@
 import {
   collapseProductRepresentatives,
   getOfferQuantityLimit,
+  isConfigurableOffer,
   isOfferAvailable,
   isOfferStale,
+  productPath,
+  resolveDeliveryKind,
+  resolveStockBadgeState,
   sortProductVariants,
   splitVariantOptionsAndModes,
 } from '@misebako/sdk/catalog-helpers'
-import {
-  socialPlatformIds,
-  socialPlatforms,
-  type ResellerCatalogItem,
-  type ResellerProductImage,
-  type SocialLinks,
-} from '@misebako/sdk/schemas'
+import { activeSocialLinks } from '@misebako/sdk/social-links'
+import type { ResellerCatalogItem, ResellerProductImage } from '@misebako/sdk/schemas'
 import type { DeliveryKind } from '@misebako/ui/delivery-note'
 
 export {
+  activeSocialLinks,
   getOfferQuantityLimit,
   isOfferAvailable,
   isOfferStale,
   splitVariantOptionsAndModes,
-}
-
-export function activeSocialLinks(socialLinks?: SocialLinks | null) {
-  if (!socialLinks) return []
-  return socialPlatformIds.flatMap(id => {
-    const href = socialLinks[id]
-    return href ? [{ id, label: socialPlatforms[id].label, href }] : []
-  })
 }
 
 export function itemDisplayName(item: Pick<ResellerCatalogItem, 'productName' | 'skuTitle' | 'title'>): string {
@@ -43,16 +35,13 @@ export function itemImages(item: Pick<ResellerCatalogItem, 'images'>): ResellerP
 }
 
 export function productUrl(item: Pick<ResellerCatalogItem, 'skuId' | 'productId'>): string {
-  if (item.productId) {
-    return `/products/p/${encodeURIComponent(item.productId)}?sku=${encodeURIComponent(item.skuId)}`
-  }
-  return `/products/${encodeURIComponent(item.skuId)}`
+  return productPath(item)
 }
 
 export function isConfigurableItem(
   item: Pick<ResellerCatalogItem, 'quoteForm' | 'pricingMode' | 'fulfillmentMode'>,
 ): boolean {
-  return Boolean((item.quoteForm && item.quoteForm.length > 0) || item.pricingMode === 'INPUT' || item.fulfillmentMode === 'DIRECT')
+  return isConfigurableOffer(item)
 }
 
 export function isAvailableForOrder(
@@ -65,24 +54,11 @@ export type StockOffer = Pick<ResellerCatalogItem,
   'inStock' | 'availableCount' | 'allowBackorder' | 'pricingMode' | 'merchantFixedPrice' | 'priceUntil' | 'priceUnavailable' | 'fulfillmentMode'>
 
 export function stockBadgeState(item: StockOffer, nowMs: number | null) {
-  if (item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))) return 'stalePriceLabel'
-  if (!isAvailableForOrder(item)) return 'outOfStock'
-  if (item.fulfillmentMode === 'MANUAL') return 'manual'
-  if (item.availableCount !== null && item.availableCount > 0) return { remaining: item.availableCount }
-  if (item.allowBackorder) return 'backorder'
-  return 'inStock'
+  return resolveStockBadgeState(item, nowMs)
 }
 
-/**
- * How the buyer receives the item, matching the main store's delivery note.
- * `null` when it is sold out with no backorder: nothing will be delivered, so promise nothing.
- */
 export function deliveryKind(item: Pick<ResellerCatalogItem, 'fulfillmentMode' | 'availableCount' | 'allowBackorder'>): DeliveryKind | null {
-  if (item.availableCount === 0 && !item.allowBackorder) return null
-  if (item.fulfillmentMode === 'MANUAL') return 'manual'
-  if (item.availableCount === 0 && item.allowBackorder) return 'backorder'
-  if (item.availableCount === null) return 'supplier'
-  return 'instant'
+  return resolveDeliveryKind(item)
 }
 
 export function quantityLimit(

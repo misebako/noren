@@ -1,3 +1,4 @@
+import { formatBuyerError } from '@misebako/i18n/overlay'
 import type { ResellerLocale } from '@misebako/sdk/schemas'
 import { enUSMessages } from './en-US'
 import type { NorenMessages } from './types'
@@ -14,6 +15,5 @@ export const norenMessages: Record<ResellerLocale, NorenMessages> = {
 }
 
 export function localizedNorenError(locale: ResellerLocale, code: string | undefined | null, fallback: string): string {
-  if (!code || !Object.hasOwn(norenMessages[locale].errors, code)) return fallback
-  return norenMessages[locale].errors[code] ?? fallback
+  return formatBuyerError(norenMessages[locale].errors, code, fallback)
 }

@@ -1,3 +1,4 @@
+import { isCheckoutAwaitingPayment, shortRef } from '@misebako/sdk/references'
 import type { ResellerBuyerOrdersResponse, ResellerCheckoutRecord, ResellerOrderSummary, ResellerPendingCheckout } from '@misebako/sdk/schemas'
 
 export type StatusFilter = 'all' | 'awaiting' | 'open' | 'DELIVERED' | 'RELEASED' | 'REFUNDED'
@@ -13,11 +14,11 @@ export interface OrderHistoryGroup {
 }
 
 export function awaitingPayment(checkout: ResellerPendingCheckout | ResellerCheckoutRecord) {
-  return checkout.state === 'OPEN' || checkout.state === 'AWAITING_PAYMENT'
+  return isCheckoutAwaitingPayment(checkout)
 }
 
 export function orderRef(id: string) {
-  return id.replace(/-/g, '').slice(0, 8).toUpperCase()
+  return shortRef(id)
 }
 
 export function orderHistoryGroups(data: ResellerBuyerOrdersResponse, filter: StatusFilter) {
