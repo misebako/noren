@@ -1,6 +1,6 @@
 {
   "name": "noren",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": true,
   "description": "Edge reseller store template for Misebako running on Cloudflare Workers (vinext + React 19 + Mantine 9).",
   "license": "Apache-2.0",
