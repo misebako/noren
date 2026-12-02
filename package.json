@@ -23,7 +23,7 @@
   "dependencies": {
     "@mantine/core": "9.8.2",
     "@mantine/hooks": "9.8.2",
-    "@misebako/sdk": "^0.2.11",
+    "@misebako/sdk": "^0.2.12",
     "@misebako/ui": "^0.4.4",
     "lucide-react": "1.78.0",
     "react": "^19.3.1",

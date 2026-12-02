@@ -2,7 +2,10 @@
 
 import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { ResellerAuthLogoutResponse, ResellerBuyerProfileResponse } from '@misebako/sdk/schemas'
+import { Modal } from '@mantine/core'
+import type { ResellerAuthLogoutResponse, ResellerBuyerProfileResponse, ResellerLocale } from '@misebako/sdk/schemas'
+import { StaySignedInPrompt } from '@/components/orders/stay-signed-in-prompt'
+import { norenMessages } from '@/i18n'
 
 const AUTH_CHANNEL_NAME = 'noren:auth'
 const AUTH_STORAGE_KEY = 'noren:auth-sync'
@@ -32,14 +35,16 @@ export interface BuyerContextValue {
   refresh: () => Promise<boolean>
   signOut: (opts?: BuyerSignOutOptions) => Promise<BuyerSignOutResult>
   broadcastAuth: (kind: 'signin' | 'signout') => void
+  openStaySignedInPrompt: () => void
 }
 
 const BuyerContext = createContext<BuyerContextValue | null>(null)
 
-export function BuyerProvider({ children }: { children: ReactNode }) {
+export function BuyerProvider({ locale, children }: { locale: ResellerLocale; children: ReactNode }) {
   const router = useRouter()
   const [session, setSession] = useState<ResellerBuyerProfileResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [stayPromptOpen, setStayPromptOpen] = useState(false)
 
   const refresh = useCallback(async (): Promise<boolean> => {
     try {
@@ -161,12 +166,41 @@ export function BuyerProvider({ children }: { children: ReactNode }) {
     }
   }, [broadcastAuth, refresh, router])
 
+  const openStaySignedInPrompt = useCallback(() => {
+    setStayPromptOpen(true)
+  }, [])
+
   const value = useMemo<BuyerContextValue>(
-    () => ({ session, loading, refresh, signOut, broadcastAuth }),
-    [session, loading, refresh, signOut, broadcastAuth],
+    () => ({ session, loading, refresh, signOut, broadcastAuth, openStaySignedInPrompt }),
+    [session, loading, refresh, signOut, broadcastAuth, openStaySignedInPrompt],
   )
 
-  return <BuyerContext.Provider value={value}>{children}</BuyerContext.Provider>
+  return (
+    <BuyerContext.Provider value={value}>
+      {children}
+      <Modal
+        opened={stayPromptOpen}
+        onClose={() => setStayPromptOpen(false)}
+        title={norenMessages[locale].account.staySignedIn.title}
+        centered
+        size="sm"
+        radius="md"
+        closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
+      >
+        {stayPromptOpen && (
+          <StaySignedInPrompt
+            locale={locale}
+            showHeader={false}
+            onDone={async () => {
+              setStayPromptOpen(false)
+              await refresh()
+              router.refresh()
+            }}
+          />
+        )}
+      </Modal>
+    </BuyerContext.Provider>
+  )
 }
 
 export function useBuyer(): BuyerContextValue {
@@ -178,6 +212,7 @@ export function useBuyer(): BuyerContextValue {
       refresh: async () => false,
       signOut: async () => ({ ok: false }),
       broadcastAuth: () => undefined,
+      openStaySignedInPrompt: () => undefined,
     }
   }
   return ctx

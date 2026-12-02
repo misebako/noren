@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useCart } from '@/components/checkout/cart-provider'
 import { useBuyer } from '@/components/orders/buyer-provider'
+import { applyNorenStaySignedInPreference } from '@/components/orders/stay-signed-in-prompt'
 import { consumeCartCheckout } from '@/shared/cart-checkout'
 import { clearCartDraftEmail } from '@/shared/cart-draft'
 import { clearSavedPromo } from '@/shared/promo-storage'
@@ -21,11 +22,11 @@ export function useGrantExchange({
 }) {
   const router = useRouter()
   const { subtractPurchased, refreshConfigured } = useCart()
-  const { refresh: refreshBuyer, broadcastAuth } = useBuyer()
+  const { refresh: refreshBuyer, broadcastAuth, openStaySignedInPrompt } = useBuyer()
   const exchangedRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
-  const latestRef = useRef({ errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, router })
-  latestRef.current = { errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, router }
+  const latestRef = useRef({ errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, openStaySignedInPrompt, router })
+  latestRef.current = { errorFallback, replacePath, subtractPurchased, refreshConfigured, refreshBuyer, broadcastAuth, openStaySignedInPrompt, router }
   const [exchanging, setExchanging] = useState(Boolean(initialGrant))
   const [exchangeError, setExchangeError] = useState<string | null>(null)
 
@@ -63,6 +64,7 @@ export function useGrantExchange({
         refreshConfigured: reloadConfigured,
         refreshBuyer: reloadBuyer,
         broadcastAuth: emitAuth,
+        openStaySignedInPrompt: showStayPrompt,
         router: navRouter,
       } = latestRef.current
       try {
@@ -78,7 +80,10 @@ export function useGrantExchange({
           }
           return
         }
-        settleCart()
+        const hadCheckout = settleCart()
+        const shouldPrompt = !hadCheckout && !cartCheckoutId
+          ? (await applyNorenStaySignedInPreference()) === 'prompt'
+          : false
         await Promise.all([reloadConfigured(), reloadBuyer()])
         emitAuth('signin')
 
@@ -91,6 +96,7 @@ export function useGrantExchange({
           setExchanging(false)
           navRouter.refresh()
         }
+        if (shouldPrompt) showStayPrompt()
       } catch {
         if (mountedRef.current) {
           setExchangeError(fallback)

@@ -39,6 +39,13 @@ export interface NorenMessages {
     walletManageHint: string
     sessionsTitle: string
     sessionsSubtitle: string
+    staySignedIn: {
+      title: string
+      description: string
+      dontAskAgain: string
+      remember: string
+      notNow: string
+    }
     sessionsEmpty: string
     sessionsEmptyHint: string
     currentDevice: string

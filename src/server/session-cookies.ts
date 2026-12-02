@@ -43,7 +43,7 @@ export function buildSetBuyerCookieHeader(token: string, expiresAtIso: string, i
   const expiresMs = Date.parse(expiresAtIso)
   const maxAge = Number.isFinite(expiresMs)
     ? Math.max(60, Math.floor((expiresMs - Date.now()) / 1000))
-    : 30 * 86_400
+    : 24 * 3600
   const parts = [
     `${name}=${encodeURIComponent(token)}`,
     'Path=/',

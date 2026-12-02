@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Paper, Stack, Text, Title } from '@mantine/core'
 import type {
@@ -14,6 +14,7 @@ import {
   type EmailSignInVerifyResult,
 } from '@misebako/ui/email-code-sign-in'
 import { useBuyer } from '@/components/orders/buyer-provider'
+import { StaySignedInPrompt, applyNorenStaySignedInPreference } from '@/components/orders/stay-signed-in-prompt'
 import { localizedNorenError, norenMessages } from '@/i18n'
 
 interface OtpSigninCardProps {
@@ -63,6 +64,7 @@ export function OtpSigninCard({
 }: OtpSigninCardProps) {
   const router = useRouter()
   const { refresh, broadcastAuth } = useBuyer()
+  const [promptRemember, setPromptRemember] = useState(false)
   const t = norenMessages[locale].orders
   const botLabels = norenMessages[locale].botCheck
 
@@ -109,12 +111,12 @@ export function OtpSigninCard({
       code: input.code,
       locale,
     })
-    await refresh()
-    broadcastAuth('signin')
     return { kind: 'signed_in' }
   }
 
-  function signedIn() {
+  async function finalizeSignIn() {
+    await refresh()
+    broadcastAuth('signin')
     if (onVerified) {
       onVerified()
     } else if (safeNext) {
@@ -125,10 +127,26 @@ export function OtpSigninCard({
     }
   }
 
+  function signedIn() {
+    void applyNorenStaySignedInPreference().then(nextStep => {
+      if (nextStep === 'prompt') {
+        setPromptRemember(true)
+      } else {
+        void finalizeSignIn()
+      }
+    })
+  }
+
   const heading = title !== undefined ? title : t.signInTitle
   const description = subtitle !== undefined ? subtitle : t.signInSubtitle
 
-  const content = (
+  const content = promptRemember ? (
+    <StaySignedInPrompt
+      locale={locale}
+      headingOrder={headingOrder}
+      onDone={finalizeSignIn}
+    />
+  ) : (
     <Stack gap="md">
       {(heading || description) && (
         <div>

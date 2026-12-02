@@ -12,6 +12,7 @@ import {
   CopyButton,
   DataList,
   EmptyState,
+  Flex,
   Grid,
   Group,
   Loader,
@@ -393,9 +394,10 @@ export function AccountClient({
                                 </Badge>
                               )}
                             </Group>
-                            <Text size="xs" c="dimmed">
-                              {t.signedInAt}: {formatDate(item.createdAt)} · {t.expiresAt}: {formatDate(item.expiresAt)}
-                            </Text>
+                            <Flex columnGap="xs" rowGap={2} wrap="wrap">
+                              <Text size="xs" c="dimmed">{t.signedInAt}: {formatDate(item.createdAt)}</Text>
+                              <Text size="xs" c="dimmed">{t.expiresAt}: {formatDate(item.expiresAt)}</Text>
+                            </Flex>
                           </Stack>
                         </Group>
                         <Group gap={6}>

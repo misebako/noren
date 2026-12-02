@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             rates={rates}
             renderedAt={Date.now()}
           >
-            <BuyerProvider>
+            <BuyerProvider locale={prefs.locale}>
               <CartProvider>
                 <NorenAppShell locale={prefs.locale} store={catalog?.store ?? null}>
                   {children}
