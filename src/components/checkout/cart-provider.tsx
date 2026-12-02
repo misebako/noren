@@ -10,35 +10,26 @@ import {
   CART_MAX_ITEMS,
   CART_MAX_QTY,
   CART_STORAGE_KEY,
-  mergeCartLines,
-  normalizeCartLines,
-  parseLocalCart,
-  serializeLocalCart,
   type CartLine,
 } from '@/shared/cart-codec'
+import { CartEventStore, LocalStorageCartAdapter } from '@/shared/cart-store'
 import { savePromo } from '@/shared/promo-storage'
-import { subtractPurchasedLines } from '@/shared/cart-checkout'
 
-function readLocalCartClient(): CartLine[] {
-  if (typeof window === 'undefined') return []
-  try {
-    return parseLocalCart(window.localStorage.getItem(CART_STORAGE_KEY))
-  } catch {
-    return []
-  }
+interface ConfiguredCartResponse {
+  readonly items?: ResellerQuotedSnapshot[]
+  readonly code?: string
 }
 
-function writeLocalCartClient(lines: CartLine[]): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (lines.length > 0) {
-      window.localStorage.setItem(CART_STORAGE_KEY, serializeLocalCart(lines))
-    } else {
-      window.localStorage.removeItem(CART_STORAGE_KEY)
-    }
-  } catch {
-    // Ignore storage quota or privacy mode errors
-  }
+function isConfiguredCartResponse(value: unknown): value is ConfiguredCartResponse {
+  if (typeof value !== 'object' || value === null) return false
+  if ('items' in value && value.items !== undefined && !Array.isArray(value.items)) return false
+  if ('code' in value && value.code !== undefined && typeof value.code !== 'string') return false
+  return true
+}
+
+async function readConfiguredCartResponse(res: Response): Promise<ConfiguredCartResponse | null> {
+  const raw: unknown = await res.json().catch(() => null)
+  return isConfiguredCartResponse(raw) ? raw : null
 }
 
 interface CartContextValue {
@@ -60,7 +51,8 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null)
 
 export function CartProvider({ initialCart = [], children }: { initialCart?: CartLine[]; children: ReactNode }) {
-  const [lines, setLines] = useState<CartLine[]>(() => normalizeCartLines(initialCart))
+  const [store] = useState(() => new CartEventStore(new LocalStorageCartAdapter(), initialCart))
+  const [lines, setLines] = useState<CartLine[]>(() => store.getLines())
   const [configuredItems, setConfiguredItems] = useState<ResellerQuotedSnapshot[]>([])
   const [hydrated, setHydrated] = useState(false)
 
@@ -68,7 +60,7 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     try {
       const res = await fetch('/api/cart/configured', { method: 'GET', cache: 'no-store' })
       if (!res.ok) return
-      const payload = await res.json().catch(() => null) as { items?: ResellerQuotedSnapshot[] } | null
+      const payload = await readConfiguredCartResponse(res)
       if (payload?.items) {
         setConfiguredItems(payload.items)
       }
@@ -78,7 +70,10 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
   }, [])
 
   useEffect(() => {
-    setLines(readLocalCartClient())
+    const unsubscribe = store.on('cart:changed', ({ lines: nextLines }) => {
+      setLines(nextLines)
+    })
+    store.syncFromStorage()
     setHydrated(true)
     const promoParam = new URLSearchParams(window.location.search).get('promo')
     if (promoParam) {
@@ -88,119 +83,84 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
 
     const onStorage = (event: StorageEvent) => {
       if (event.key === CART_STORAGE_KEY || event.key === null) {
-        setLines(readLocalCartClient())
+        store.syncFromStorage()
       }
     }
     const onFocus = () => {
-      setLines(readLocalCartClient())
+      store.syncFromStorage()
       void refreshConfigured()
     }
     window.addEventListener('storage', onStorage)
     window.addEventListener('focus', onFocus)
     return () => {
+      unsubscribe()
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('focus', onFocus)
     }
-  }, [refreshConfigured])
-
-  const readCurrentLines = useCallback(() => {
-    if (typeof window === 'undefined') return lines
-    try {
-      return parseLocalCart(window.localStorage.getItem(CART_STORAGE_KEY))
-    } catch {
-      return lines
-    }
-  }, [lines])
-
-  const update = useCallback((next: CartLine[]) => {
-    const normalized = normalizeCartLines(next)
-    setLines(normalized)
-    writeLocalCartClient(normalized)
-  }, [])
+  }, [store, refreshConfigured])
 
   const add = useCallback((skuId: string, quantity: number, maxPerItem = CART_MAX_QTY) => {
-    const base = readCurrentLines()
-    const res = mergeCartLines(base, skuId, quantity, maxPerItem, configuredItems.length)
-    if (res.added > 0) {
-      update(res.lines)
-    }
-    return { added: res.added, reason: res.reason }
-  }, [readCurrentLines, configuredItems.length, update])
+    return store.add(skuId, quantity, maxPerItem, configuredItems.length)
+  }, [store, configuredItems.length])
 
   const setQuantity = useCallback((skuId: string, quantity: number, maxPerItem = CART_MAX_QTY) => {
-    const cap = Math.max(1, Math.min(CART_MAX_QTY, maxPerItem))
-    const clamped = Math.max(1, Math.min(cap, Math.trunc(quantity)))
-    const base = readCurrentLines()
-    const next = base.some(line => line.skuId === skuId)
-      ? base.map(line => (line.skuId === skuId ? { skuId, quantity: clamped } : line))
-      : base.length + configuredItems.length < CART_MAX_ITEMS
-        ? [...base, { skuId, quantity: clamped }]
-        : base
-    update(next)
-  }, [readCurrentLines, configuredItems.length, update])
+    store.setQuantity(skuId, quantity, maxPerItem, configuredItems.length)
+  }, [store, configuredItems.length])
 
   const remove = useCallback((skuId: string) => {
-    update(readCurrentLines().filter(line => line.skuId !== skuId))
-  }, [readCurrentLines, update])
+    store.remove(skuId)
+  }, [store])
 
   const subtractPurchased = useCallback((purchased: CartLine[]) => {
-    if (purchased.length) update(subtractPurchasedLines(readCurrentLines(), purchased))
-  }, [readCurrentLines, update])
+    store.subtractPurchased(purchased)
+  }, [store])
 
   const clear = useCallback(() => {
-    update([])
-  }, [update])
+    store.clear()
+  }, [store])
+
+  const mutateConfiguredCart = useCallback(async (body: {
+    priceRequestId: string
+    save: boolean
+    replacePriceRequestId?: string
+  }) => {
+    try {
+      const res = await fetch('/api/cart/configured', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const payload = await readConfiguredCartResponse(res)
+      if (!res.ok) {
+        return { ok: false, code: payload?.code }
+      }
+      if (payload?.items) {
+        setConfiguredItems(payload.items)
+      }
+      return { ok: true }
+    } catch {
+      return { ok: false, code: 'upstream_unreachable' }
+    }
+  }, [])
 
   const addConfigured = useCallback(async (priceRequestId: string, replacePriceRequestId?: string) => {
-    const currentFixed = readCurrentLines()
+    const currentFixed = store.readLatestLines()
     if (
       !configuredItems.some(ci => ci.priceRequestId === priceRequestId || ci.priceRequestId === replacePriceRequestId)
       && currentFixed.length + configuredItems.length >= CART_MAX_ITEMS
     ) {
       return { ok: false, code: 'cart_full' }
     }
-    try {
-      const res = await fetch('/api/cart/configured', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          priceRequestId,
-          save: true,
-          ...(replacePriceRequestId ? { replacePriceRequestId } : {}),
-        }),
-      })
-      const payload = await res.json().catch(() => ({})) as { items?: ResellerQuotedSnapshot[]; code?: string }
-      if (!res.ok) {
-        return { ok: false, code: payload.code }
-      }
-      if (payload.items) {
-        setConfiguredItems(payload.items)
-      }
-      return { ok: true }
-    } catch {
-      return { ok: false, code: 'upstream_unreachable' }
-    }
-  }, [readCurrentLines, configuredItems])
+    return mutateConfiguredCart({
+      priceRequestId,
+      save: true,
+      ...(replacePriceRequestId ? { replacePriceRequestId } : {}),
+    })
+  }, [store, configuredItems, mutateConfiguredCart])
 
   const removeConfigured = useCallback(async (priceRequestId: string) => {
-    try {
-      const res = await fetch('/api/cart/configured', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ priceRequestId, save: false }),
-      })
-      const payload = await res.json().catch(() => ({})) as { items?: ResellerQuotedSnapshot[]; code?: string }
-      if (!res.ok) {
-        return { ok: false, code: payload.code }
-      }
-      if (payload.items) {
-        setConfiguredItems(payload.items)
-      }
-      return { ok: true }
-    } catch {
-      return { ok: false, code: 'upstream_unreachable' }
-    }
-  }, [])
+    return mutateConfiguredCart({ priceRequestId, save: false })
+  }, [mutateConfiguredCart])
 
   const countFor = useCallback((skuId: string) => {
     const fixedCount = lines.find(line => line.skuId === skuId)?.quantity ?? 0

@@ -7,6 +7,15 @@ import {
   type ResellerHelpListResponse,
   type ResellerLocale,
 } from '@misebako/sdk/schemas'
+import {
+  AbstractTieredEdgeResource,
+  CloudflareKvCacheStore,
+  type EdgeCacheStore,
+  type L1Evaluation,
+  type L2Evaluation,
+  type PreconditionCheck,
+  type UpstreamFetchOutcome,
+} from './cache-engine.ts'
 import { getNorenEnv, safeWaitUntil } from './env'
 
 export type CatalogLoadResult =
@@ -28,232 +37,357 @@ interface CachedUnavailableRecord {
   fetchedAt: number
 }
 
-type CacheRecord = CachedOkRecord | CachedUnavailableRecord
+type CatalogCacheRecord = CachedOkRecord | CachedUnavailableRecord
+
+interface HelpListCacheRecord {
+  data: ResellerHelpListResponse
+  fetchedAt: number
+}
 
 const L1_FRESH_MS = 10_000
 const L1_UNAVAILABLE_MS = 15_000
 const L2_FRESH_MS = 5 * 60_000
 const L2_KV_TTL_SECONDS = 24 * 60 * 60
 const L2_UNAVAILABLE_TTL_SECONDS = 60
+const CATALOG_KV_PREFIX = 'noren:catalog:v1:'
 const WEBHOOK_KEY_KV = 'noren:webhook-key:v1'
 const WEBHOOK_KEY_TTL_SECONDS = 7 * 24 * 60 * 60
 
-const l1Cache = new Map<ResellerLocale, CacheRecord>()
-const inflightSync = new Map<ResellerLocale, Promise<CatalogLoadResult>>()
-const inflightBg = new Map<ResellerLocale, Promise<void>>()
-let l1WebhookKey: string | null = null
+const HELP_KV_PREFIX = 'noren:help:v1:'
+const HELP_KV_TTL_SECONDS = 60 * 60
+const HELP_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-const kvCatalogKey = (locale: ResellerLocale) => `noren:catalog:v1:${locale}`
-
-async function persistWebhookKey(kv: KVNamespace | null, webhookKey: string | null): Promise<void> {
-  if (!webhookKey) return
-  l1WebhookKey = webhookKey
-  if (!kv) return
-  try {
-    await kv.put(WEBHOOK_KEY_KV, webhookKey, { expirationTtl: WEBHOOK_KEY_TTL_SECONDS })
-  } catch {
-    // Non-fatal KV write error
+function isCatalogCacheRecord(raw: unknown): raw is CatalogCacheRecord {
+  if (typeof raw !== 'object' || raw === null) return false
+  if (!('kind' in raw) || !('fetchedAt' in raw) || typeof raw.fetchedAt !== 'number') {
+    return false
   }
+  if (raw.kind === 'ok') {
+    return 'catalog' in raw && typeof raw.catalog === 'object' && raw.catalog !== null
+  }
+  if (raw.kind === 'unavailable') {
+    return 'reason' in raw && (raw.reason === 'suspended' || raw.reason === 'disabled')
+  }
+  return false
 }
 
-async function writeCacheRecord(locale: ResellerLocale, kv: KVNamespace | null, record: CacheRecord): Promise<void> {
-  l1Cache.set(locale, record)
-  if (!kv) return
-  const ttl = record.kind === 'unavailable' ? L2_UNAVAILABLE_TTL_SECONDS : L2_KV_TTL_SECONDS
-  try {
-    await kv.put(kvCatalogKey(locale), JSON.stringify(record), { expirationTtl: ttl })
-  } catch {
-    // Non-fatal KV write error
-  }
+function isHelpListCacheRecord(raw: unknown): raw is HelpListCacheRecord {
+  if (typeof raw !== 'object' || raw === null) return false
+  return (
+    'data' in raw
+    && typeof raw.data === 'object'
+    && raw.data !== null
+    && 'fetchedAt' in raw
+    && typeof raw.fetchedAt === 'number'
+  )
 }
 
-async function readKvRecord(locale: ResellerLocale, kv: KVNamespace | null): Promise<CacheRecord | null> {
-  if (!kv) return null
-  try {
-    const raw = await kv.get(kvCatalogKey(locale), 'json') as CacheRecord | null
-    if (!raw || typeof raw !== 'object') return null
-    if (raw.kind === 'ok' && raw.catalog && typeof raw.fetchedAt === 'number') return raw
-    if (raw.kind === 'unavailable' && typeof raw.fetchedAt === 'number') return raw
-    return null
-  } catch {
-    return null
-  }
-}
+/** Multi-tier edge cache resource for localized reseller catalogs and synced webhook secrets. */
+export class CatalogEdgeResource extends AbstractTieredEdgeResource<
+  ResellerLocale,
+  CatalogCacheRecord,
+  CatalogLoadResult
+> {
+  private l1WebhookKey: string | null = null
 
-async function fetchAndUpdateCatalog(
-  locale: ResellerLocale,
-  existing: CachedOkRecord | null,
-): Promise<CatalogLoadResult> {
-  const config = getNorenEnv()
-  if (!config.configured) {
-    return { state: 'unavailable', reason: 'unconfigured' }
+  constructor() {
+    super({ scheduleBackground: safeWaitUntil })
   }
 
-  const client = createResellerClient({
-    upstreamOrigin: config.upstreamOrigin,
-    apiKey: config.apiKey,
-  })
-  const now = Date.now()
-
-  try {
-    const res = await client.fetchCatalog({
-      etag: existing?.etag ?? undefined,
-      locale,
-    })
-
-    if (res.status === 'not_modified' && existing) {
-      const nextWebhookKey = res.webhookKey ?? existing.webhookKey
-      const refreshed: CachedOkRecord = {
-        kind: 'ok',
-        catalog: existing.catalog,
-        etag: res.etag ?? existing.etag,
-        webhookKey: nextWebhookKey,
-        fetchedAt: now,
-      }
-      await Promise.all([
-        writeCacheRecord(locale, config.kv, refreshed),
-        persistWebhookKey(config.kv, nextWebhookKey),
-      ])
-      return { state: 'ok', catalog: refreshed.catalog, stale: false }
+  protected override checkPrecondition(): PreconditionCheck<CatalogLoadResult> {
+    const config = getNorenEnv()
+    if (!config.configured) {
+      return { ok: false, result: { state: 'unavailable', reason: 'unconfigured' } }
     }
+    return { ok: true }
+  }
 
-    if (res.status === 'not_modified') {
-      const full = await client.fetchCatalog({ locale })
-      if (full.status === 'ok') {
-        const record: CachedOkRecord = {
-          kind: 'ok',
-          catalog: full.data,
-          etag: full.etag,
-          webhookKey: full.webhookKey,
-          fetchedAt: now,
+  protected override getL2Store(): EdgeCacheStore<CatalogCacheRecord> | null {
+    const { kv } = getNorenEnv()
+    return kv
+      ? new CloudflareKvCacheStore(kv, {
+          prefix: CATALOG_KV_PREFIX,
+          validate: isCatalogCacheRecord,
+        })
+      : null
+  }
+
+  protected override evaluateL1(_key: ResellerLocale, record: CatalogCacheRecord, now: number): L1Evaluation<CatalogLoadResult> {
+    if (record.kind === 'unavailable' && now - record.fetchedAt < L1_UNAVAILABLE_MS) {
+      return {
+        status: 'fresh',
+        result: { state: 'unavailable', reason: record.reason, message: record.message },
+      }
+    }
+    if (record.kind === 'ok' && now - record.fetchedAt < L1_FRESH_MS) {
+      return {
+        status: 'fresh',
+        result: { state: 'ok', catalog: record.catalog, stale: false },
+      }
+    }
+    return { status: 'stale' }
+  }
+
+  protected override evaluateL2(
+    _key: ResellerLocale,
+    record: CatalogCacheRecord,
+    now: number,
+  ): L2Evaluation<CatalogCacheRecord, CatalogLoadResult> {
+    if (record.kind === 'unavailable') {
+      if (now - record.fetchedAt < L2_UNAVAILABLE_TTL_SECONDS * 1000) {
+        return {
+          status: 'fresh',
+          result: { state: 'unavailable', reason: record.reason, message: record.message },
+          promoteToL1: true,
         }
-        await Promise.all([
-          writeCacheRecord(locale, config.kv, record),
-          persistWebhookKey(config.kv, full.webhookKey),
-        ])
-        return { state: 'ok', catalog: record.catalog, stale: false }
       }
-      return { state: 'unavailable', reason: 'disabled' }
+      return { status: 'miss' }
     }
 
-    if (res.status === 'disabled') {
-      const record: CachedUnavailableRecord = {
-        kind: 'unavailable',
-        reason: 'disabled',
-        message: res.code,
-        fetchedAt: now,
+    if (now - record.fetchedAt < L2_FRESH_MS) {
+      return {
+        status: 'fresh',
+        result: { state: 'ok', catalog: record.catalog, stale: false },
+        promoteToL1: true,
       }
-      await writeCacheRecord(locale, config.kv, record)
-      return { state: 'unavailable', reason: 'disabled', message: res.code }
     }
 
+    return {
+      status: 'swr',
+      result: { state: 'ok', catalog: record.catalog, stale: true },
+      promoteToL1: true,
+      existing: record,
+    }
+  }
+
+  protected override onRecordHit(_key: ResellerLocale, record: CatalogCacheRecord): void {
+    if (record.kind === 'ok' && record.webhookKey) {
+      this.l1WebhookKey = record.webhookKey
+    }
+  }
+
+  protected override async onRecordPersisted(_key: ResellerLocale, record: CatalogCacheRecord): Promise<void> {
+    if (record.kind === 'ok' && record.webhookKey) {
+      await this.persistWebhookKey(getNorenEnv().kv, record.webhookKey)
+    }
+  }
+
+  private okOutcome(
+    catalog: ResellerCatalogResponse,
+    etag: string | null,
+    webhookKey: string | null,
+    fetchedAt: number,
+  ): UpstreamFetchOutcome<CatalogCacheRecord, CatalogLoadResult> {
     const record: CachedOkRecord = {
       kind: 'ok',
-      catalog: res.data,
-      etag: res.etag,
-      webhookKey: res.webhookKey,
-      fetchedAt: now,
-    }
-    await Promise.all([
-      writeCacheRecord(locale, config.kv, record),
-      persistWebhookKey(config.kv, res.webhookKey),
-    ])
-    return { state: 'ok', catalog: record.catalog, stale: false }
-  } catch (err) {
-    if (err instanceof ResellerClientError) {
-      if (err.code === 'reseller_suspended' || err.status === 403) {
-        const record: CachedUnavailableRecord = {
-          kind: 'unavailable',
-          reason: 'suspended',
-          message: err.message,
-          fetchedAt: now,
-        }
-        await writeCacheRecord(locale, config.kv, record)
-        return { state: 'unavailable', reason: 'suspended', message: err.message }
-      }
-      if (err.code === 'reseller_disabled' || err.status === 503) {
-        const record: CachedUnavailableRecord = {
-          kind: 'unavailable',
-          reason: 'disabled',
-          message: err.message,
-          fetchedAt: now,
-        }
-        await writeCacheRecord(locale, config.kv, record)
-        return { state: 'unavailable', reason: 'disabled', message: err.message }
-      }
-    }
-
-    if (existing) {
-      return { state: 'ok', catalog: existing.catalog, stale: true }
+      catalog,
+      etag,
+      webhookKey,
+      fetchedAt,
     }
     return {
-      state: 'unavailable',
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Catalog fetch failed',
+      result: { state: 'ok', catalog: record.catalog, stale: false },
+      recordToPersist: record,
+      l2TtlSeconds: L2_KV_TTL_SECONDS,
+    }
+  }
+
+  private unavailableOutcome(
+    reason: 'suspended' | 'disabled',
+    message: string | undefined,
+    fetchedAt: number,
+  ): UpstreamFetchOutcome<CatalogCacheRecord, CatalogLoadResult> {
+    const record: CachedUnavailableRecord = {
+      kind: 'unavailable',
+      reason,
+      message,
+      fetchedAt,
+    }
+    return {
+      result: { state: 'unavailable', reason, message },
+      recordToPersist: record,
+      l2TtlSeconds: L2_UNAVAILABLE_TTL_SECONDS,
+    }
+  }
+
+  protected override async fetchUpstream(
+    locale: ResellerLocale,
+    existing: CatalogCacheRecord | null,
+  ): Promise<UpstreamFetchOutcome<CatalogCacheRecord, CatalogLoadResult>> {
+    const existingOk = existing?.kind === 'ok' ? existing : null
+    const config = getNorenEnv()
+    if (!config.configured) {
+      return { result: { state: 'unavailable', reason: 'unconfigured' } }
+    }
+
+    const client = createResellerClient({
+      upstreamOrigin: config.upstreamOrigin,
+      apiKey: config.apiKey,
+    })
+    const now = this.now()
+
+    try {
+      const res = await client.fetchCatalog({
+        etag: existingOk?.etag ?? undefined,
+        locale,
+      })
+
+      if (res.status === 'not_modified' && existingOk) {
+        return this.okOutcome(
+          existingOk.catalog,
+          res.etag ?? existingOk.etag,
+          res.webhookKey ?? existingOk.webhookKey,
+          now,
+        )
+      }
+
+      if (res.status === 'not_modified') {
+        const full = await client.fetchCatalog({ locale })
+        if (full.status === 'ok') {
+          return this.okOutcome(full.data, full.etag, full.webhookKey, now)
+        }
+        return { result: { state: 'unavailable', reason: 'disabled' } }
+      }
+
+      if (res.status === 'disabled') {
+        return this.unavailableOutcome('disabled', res.code, now)
+      }
+
+      return this.okOutcome(res.data, res.etag, res.webhookKey, now)
+    } catch (err) {
+      if (err instanceof ResellerClientError) {
+        if (err.code === 'reseller_suspended' || err.status === 403) {
+          return this.unavailableOutcome('suspended', err.message, now)
+        }
+        if (err.code === 'reseller_disabled' || err.status === 503) {
+          return this.unavailableOutcome('disabled', err.message, now)
+        }
+      }
+
+      if (existingOk) {
+        return { result: { state: 'ok', catalog: existingOk.catalog, stale: true } }
+      }
+      return {
+        result: {
+          state: 'unavailable',
+          reason: 'error',
+          message: err instanceof Error ? err.message : 'Catalog fetch failed',
+        },
+      }
+    }
+  }
+
+  private async persistWebhookKey(kv: KVNamespace | null, webhookKey: string | null): Promise<void> {
+    if (!webhookKey) return
+    this.l1WebhookKey = webhookKey
+    if (!kv) return
+    try {
+      await kv.put(WEBHOOK_KEY_KV, webhookKey, { expirationTtl: WEBHOOK_KEY_TTL_SECONDS })
+    } catch {
+      // Non-fatal KV write error
+    }
+  }
+
+  /** Resolve the webhook HMAC secret from explicit env or the synced `X-Reseller-Webhook-Key`. */
+  async getWebhookSecret(): Promise<string | null> {
+    const config = getNorenEnv()
+    if (config.configured && config.webhookSecret) return config.webhookSecret
+    if (this.l1WebhookKey) return this.l1WebhookKey
+    if (config.kv) {
+      try {
+        const stored = await config.kv.get(WEBHOOK_KEY_KV, 'text')
+        if (stored && stored.trim().length > 0) {
+          this.l1WebhookKey = stored.trim()
+          return this.l1WebhookKey
+        }
+      } catch {
+        // Ignore KV read failure
+      }
+    }
+    return null
+  }
+}
+
+/** Multi-tier edge cache resource for localized help categories and articles. */
+export class HelpListEdgeResource extends AbstractTieredEdgeResource<
+  ResellerLocale,
+  HelpListCacheRecord,
+  ResellerHelpListResponse
+> {
+  constructor() {
+    super({ scheduleBackground: safeWaitUntil })
+  }
+
+  protected override checkPrecondition(): PreconditionCheck<ResellerHelpListResponse> {
+    const config = getNorenEnv()
+    if (!config.configured) {
+      return { ok: false, result: { categories: [], articles: [] } }
+    }
+    return { ok: true }
+  }
+
+  protected override getL2Store(): EdgeCacheStore<HelpListCacheRecord> | null {
+    const { kv } = getNorenEnv()
+    return kv
+      ? new CloudflareKvCacheStore(kv, {
+          prefix: HELP_KV_PREFIX,
+          validate: isHelpListCacheRecord,
+        })
+      : null
+  }
+
+  protected override evaluateL1(
+    _key: ResellerLocale,
+    record: HelpListCacheRecord,
+    now: number,
+  ): L1Evaluation<ResellerHelpListResponse> {
+    return now - record.fetchedAt < L1_FRESH_MS
+      ? { status: 'fresh', result: record.data }
+      : { status: 'stale' }
+  }
+
+  protected override evaluateL2(
+    _key: ResellerLocale,
+    record: HelpListCacheRecord,
+    now: number,
+  ): L2Evaluation<HelpListCacheRecord, ResellerHelpListResponse> {
+    return now - record.fetchedAt < L2_FRESH_MS
+      ? { status: 'fresh', result: record.data, promoteToL1: true }
+      : { status: 'miss' }
+  }
+
+  protected override async fetchUpstream(
+    locale: ResellerLocale,
+    existing: HelpListCacheRecord | null,
+  ): Promise<UpstreamFetchOutcome<HelpListCacheRecord, ResellerHelpListResponse>> {
+    const config = getNorenEnv()
+    if (!config.configured) {
+      return { result: { categories: [], articles: [] } }
+    }
+
+    const client = createResellerClient({
+      upstreamOrigin: config.upstreamOrigin,
+      apiKey: config.apiKey,
+    })
+    try {
+      const data = await client.listHelpArticles({ locale })
+      return {
+        result: data,
+        recordToPersist: { data, fetchedAt: this.now() },
+        l2TtlSeconds: HELP_KV_TTL_SECONDS,
+      }
+    } catch {
+      return { result: existing?.data ?? { categories: [], articles: [] } }
     }
   }
 }
 
-function scheduleBackgroundRefresh(locale: ResellerLocale, existing: CachedOkRecord): void {
-  if (inflightBg.has(locale)) return
-  const task = fetchAndUpdateCatalog(locale, existing)
-    .then(() => undefined)
-    .catch(() => undefined)
-    .finally(() => {
-      inflightBg.delete(locale)
-    })
-  inflightBg.set(locale, task)
-  safeWaitUntil(task)
-}
+const catalogResource = new CatalogEdgeResource()
+const helpListResource = new HelpListEdgeResource()
 
 /** Load the curated reseller store catalog via L1 (10s) -> L2 KV (5m SWR / 24h stale fallback) -> Upstream. */
 export async function getCachedCatalog(locale: ResellerLocale = 'en-US'): Promise<CatalogLoadResult> {
-  const config = getNorenEnv()
-  if (!config.configured) {
-    return { state: 'unavailable', reason: 'unconfigured' }
-  }
-
-  const now = Date.now()
-  const l1 = l1Cache.get(locale)
-  if (l1) {
-    if (l1.kind === 'unavailable' && now - l1.fetchedAt < L1_UNAVAILABLE_MS) {
-      return { state: 'unavailable', reason: l1.reason, message: l1.message }
-    }
-    if (l1.kind === 'ok' && now - l1.fetchedAt < L1_FRESH_MS) {
-      if (l1.webhookKey) l1WebhookKey = l1.webhookKey
-      return { state: 'ok', catalog: l1.catalog, stale: false }
-    }
-  }
-
-  const pending = inflightSync.get(locale)
-  if (pending) return pending
-
-  const promise = (async (): Promise<CatalogLoadResult> => {
-    const kvRecord = await readKvRecord(locale, config.kv)
-    if (kvRecord) {
-      if (kvRecord.kind === 'unavailable' && Date.now() - kvRecord.fetchedAt < L2_UNAVAILABLE_TTL_SECONDS * 1000) {
-        l1Cache.set(locale, kvRecord)
-        return { state: 'unavailable', reason: kvRecord.reason, message: kvRecord.message }
-      }
-      if (kvRecord.kind === 'ok') {
-        l1Cache.set(locale, kvRecord)
-        if (kvRecord.webhookKey) l1WebhookKey = kvRecord.webhookKey
-        if (Date.now() - kvRecord.fetchedAt < L2_FRESH_MS) {
-          return { state: 'ok', catalog: kvRecord.catalog, stale: false }
-        }
-        scheduleBackgroundRefresh(locale, kvRecord)
-        return { state: 'ok', catalog: kvRecord.catalog, stale: true }
-      }
-    }
-
-    const fallbackOk = l1?.kind === 'ok' ? l1 : null
-    return fetchAndUpdateCatalog(locale, fallbackOk)
-  })().finally(() => {
-    inflightSync.delete(locale)
-  })
-
-  inflightSync.set(locale, promise)
-  return promise
+  return catalogResource.load(locale)
 }
 
 /** Deduplicate catalog loads within a single React server render pass. */
@@ -263,80 +397,12 @@ export const getRequestCatalog = cache(async (locale: ResellerLocale = 'en-US'):
 
 /** Resolve the webhook HMAC secret from explicit env or the synced `X-Reseller-Webhook-Key`. */
 export async function getWebhookSecret(): Promise<string | null> {
-  const config = getNorenEnv()
-  if (config.configured && config.webhookSecret) return config.webhookSecret
-  if (l1WebhookKey) return l1WebhookKey
-  if (config.kv) {
-    try {
-      const stored = await config.kv.get(WEBHOOK_KEY_KV, 'text')
-      if (stored && stored.trim().length > 0) {
-        l1WebhookKey = stored.trim()
-        return l1WebhookKey
-      }
-    } catch {
-      // Ignore KV read failure
-    }
-  }
-  return null
+  return catalogResource.getWebhookSecret()
 }
-
-const kvHelpKey = (locale: ResellerLocale) => `noren:help:v1:${locale}`
-const HELP_KV_TTL_SECONDS = 60 * 60
-const helpL1Cache = new Map<ResellerLocale, { data: ResellerHelpListResponse; fetchedAt: number }>()
-const helpInflight = new Map<ResellerLocale, Promise<ResellerHelpListResponse>>()
-const HELP_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** Load published help categories & articles via L1 -> L2 KV -> Upstream with graceful empty fallback. */
 export async function getCachedHelpList(locale: ResellerLocale = 'en-US'): Promise<ResellerHelpListResponse> {
-  const config = getNorenEnv()
-  if (!config.configured) {
-    return { categories: [], articles: [] }
-  }
-
-  const now = Date.now()
-  const l1 = helpL1Cache.get(locale)
-  if (l1 && now - l1.fetchedAt < L1_FRESH_MS) {
-    return l1.data
-  }
-
-  const pending = helpInflight.get(locale)
-  if (pending) return pending
-
-  const promise = (async (): Promise<ResellerHelpListResponse> => {
-    if (config.kv) {
-      try {
-        const kvRaw = await config.kv.get(kvHelpKey(locale), 'json') as { data?: ResellerHelpListResponse; fetchedAt?: number } | null
-        if (kvRaw?.data && typeof kvRaw.fetchedAt === 'number' && Date.now() - kvRaw.fetchedAt < L2_FRESH_MS) {
-          helpL1Cache.set(locale, { data: kvRaw.data, fetchedAt: kvRaw.fetchedAt })
-          return kvRaw.data
-        }
-      } catch {
-        // Non-fatal KV read failure
-      }
-    }
-
-    const client = createResellerClient({ upstreamOrigin: config.upstreamOrigin, apiKey: config.apiKey })
-    try {
-      const data = await client.listHelpArticles({ locale })
-      const entry = { data, fetchedAt: Date.now() }
-      helpL1Cache.set(locale, entry)
-      if (config.kv) {
-        try {
-          await config.kv.put(kvHelpKey(locale), JSON.stringify(entry), { expirationTtl: HELP_KV_TTL_SECONDS })
-        } catch {
-          // Non-fatal KV write failure
-        }
-      }
-      return data
-    } catch {
-      return l1?.data ?? { categories: [], articles: [] }
-    }
-  })().finally(() => {
-    helpInflight.delete(locale)
-  })
-
-  helpInflight.set(locale, promise)
-  return promise
+  return helpListResource.load(locale)
 }
 
 export const getRequestHelpList = cache(async (locale: ResellerLocale = 'en-US'): Promise<ResellerHelpListResponse> => {
@@ -359,12 +425,8 @@ export const getRequestHelpArticle = cache(
 
 /** Purge all cached localized catalogs and help guides from L1 isolate memory and L2 KV (`NOREN_CACHE`). */
 export async function purgeCatalogCache(): Promise<void> {
-  l1Cache.clear()
-  helpL1Cache.clear()
-  const config = getNorenEnv()
-  if (!config.kv) return
   await Promise.allSettled([
-    ...resellerLocales.map(loc => config.kv!.delete(kvCatalogKey(loc))),
-    ...resellerLocales.map(loc => config.kv!.delete(kvHelpKey(loc))),
+    catalogResource.purgeAll(resellerLocales),
+    helpListResource.purgeAll(resellerLocales),
   ])
 }
