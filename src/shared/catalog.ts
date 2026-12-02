@@ -73,8 +73,12 @@ export function stockBadgeState(item: StockOffer, nowMs: number | null) {
   return 'inStock'
 }
 
-/** How the buyer receives the item, matching the main store's delivery note. */
-export function deliveryKind(item: Pick<ResellerCatalogItem, 'fulfillmentMode' | 'availableCount' | 'allowBackorder'>): DeliveryKind {
+/**
+ * How the buyer receives the item, matching the main store's delivery note.
+ * `null` when it is sold out with no backorder: nothing will be delivered, so promise nothing.
+ */
+export function deliveryKind(item: Pick<ResellerCatalogItem, 'fulfillmentMode' | 'availableCount' | 'allowBackorder'>): DeliveryKind | null {
+  if (item.availableCount === 0 && !item.allowBackorder) return null
   if (item.fulfillmentMode === 'MANUAL') return 'manual'
   if (item.availableCount === 0 && item.allowBackorder) return 'backorder'
   if (item.availableCount === null) return 'supplier'

@@ -354,7 +354,6 @@ export function QuoteCheckoutModal({
                   invalidStep: prodT.invalidStep,
                   toggleSecret: prodT.toggleSecret,
                   selectPlaceholder: prodT.selectPlaceholder,
-                  optional: prodT.optionalField,
                 }}
               />
               {field.key === errorField && <Text id={fieldErrorId} size="sm" c="red" role="alert">{localizedNorenError(locale, declineCode, norenMessages[locale].errors.invalid_quote_field)}</Text>}

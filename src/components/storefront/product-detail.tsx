@@ -79,6 +79,7 @@ export function ProductDetails({
   const inCartCount = countFor(activeItem.skuId)
 
   const configurable = isConfigurableItem(activeItem)
+  const delivery = deliveryKind(activeItem)
   const stale = activeItem.priceUnavailable || (nowMs !== null && isOfferStale(activeItem, nowMs))
   const available = !stale && isAvailableForOrder(activeItem)
   const purchaseReady = hydrated && available
@@ -246,10 +247,13 @@ export function ProductDetails({
   const promoVerified = Boolean(promoCodeInput.trim() && promoPreviewState.value?.promoCode)
   const checkoutBlockedByPromo = Boolean(promoCodeInput.trim() && (promoPreviewState.loading || promoPreviewState.errorCode))
 
+  const categoryHref = activeItem.categorySlug ? `/products?category=${encodeURIComponent(activeItem.categorySlug)}` : '/products'
+  // Sold out with no backorder: show one way back to the catalog instead of controls that can't be used.
+  const soldOut = activeItem.availableCount === 0 && !activeItem.allowBackorder
   const breadcrumbs = [
     { label: navT.products, href: '/products' },
     ...(activeItem.categorySlug && activeItem.categoryName
-      ? [{ label: activeItem.categoryName, href: `/products?category=${encodeURIComponent(activeItem.categorySlug)}` }]
+      ? [{ label: activeItem.categoryName, href: categoryHref }]
       : []),
     { label: title },
   ]
@@ -314,24 +318,28 @@ export function ProductDetails({
         )}
         buyPanel={(
           <Stack gap="md">
-            {activeItem.retailUnitMinor !== null ? (
-              <OfferPriceText
-                minor={activeItem.retailUnitMinor}
-                compareAtMinor={activeItem.compareAtUnitMinor}
-                size="xl"
-                fw={700}
-                showSavingsBadge
-                priceUntilNote={priceUntilNote}
-              />
-            ) : (
-              <Text size="md" fw={600}>
-                {storeT.dynamicPriceLabel}
-              </Text>
-            )}
+            <Stack gap={6}>
+              {activeItem.retailUnitMinor !== null ? (
+                <OfferPriceText
+                  minor={activeItem.retailUnitMinor}
+                  compareAtMinor={activeItem.compareAtUnitMinor}
+                  size="xl"
+                  fw={700}
+                  showSavingsBadge
+                  priceUntilNote={priceUntilNote}
+                />
+              ) : (
+                <Text size="md" fw={600}>
+                  {storeT.dynamicPriceLabel}
+                </Text>
+              )}
 
-            <DeliveryNote kind={deliveryKind(activeItem)}>{prodT.delivery[deliveryKind(activeItem)]}</DeliveryNote>
+              {delivery && <DeliveryNote kind={delivery}>{prodT.delivery[delivery]}</DeliveryNote>}
+            </Stack>
 
-            {!configurable ? (
+            {soldOut ? (
+              <Button component={Link} href={categoryHref} variant="default" w="fit-content">{storeT.viewAll}</Button>
+            ) : !configurable ? (
               <Stack gap="sm">
                 <Group align="end" justify="space-between" wrap="wrap" gap="md">
                   <NumberInput

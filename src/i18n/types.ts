@@ -212,7 +212,6 @@ export interface NorenMessages {
     invalidStep: string
     toggleSecret: string
     selectPlaceholder: string
-    optionalField: string
   }
   gallery: {
     title: string
