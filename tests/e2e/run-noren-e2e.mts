@@ -101,20 +101,20 @@ async function checkQuoteFeedback(page: Page) {
     await db.$transaction(tx => finishPrice(tx, 'feedback-test', id, { lease: job.lease, outcome: 'declined', code }))
     if (code === 'quote_session_expired') {
       await dialog.getByRole('alert').filter({ hasText: 'Session 已过期' }).waitFor()
-      assert.equal(await session.inputValue(), '')
+      assert.equal(await session.inputValue(), 'private-session-fixture')
       assert.equal(await dialog.getByLabel('Plan').inputValue(), 'keep')
       assert.ok(await session.evaluate(field => field === document.activeElement))
     } else if (code === 'quote_plan_invalid') {
       await dialog.getByRole('alert').filter({ hasText: '请核对这一项' }).waitFor()
       const plan = dialog.getByLabel('Plan')
       assert.ok(await plan.evaluate(field => field === document.activeElement))
-      assert.equal(await session.inputValue(), '')
+      assert.equal(await session.inputValue(), 'private-session-fixture')
       await plan.fill('updated')
       await dialog.getByRole('alert').filter({ hasText: '请核对这一项' }).waitFor({ state: 'hidden' })
     } else if (code === 'quote_undeclared_invalid') {
       await dialog.getByRole('alert').filter({ hasText: '请核对已填信息' }).waitFor()
       assert.equal(await dialog.getByLabel('Plan').inputValue(), 'updated')
-      assert.equal(await session.inputValue(), '')
+      assert.equal(await session.inputValue(), 'private-session-fixture')
     }
   }
   await dialog.getByText('该账号所在地区不支持此商品，请选择其他商品。').waitFor()

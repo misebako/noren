@@ -184,7 +184,6 @@ export function QuoteCheckoutModal({
     const submittedInputs = compactQuoteFieldAnswers(fields, inputs)
     const gen = ++pollGenRef.current
     setPhase('polling')
-    setInputs(prev => stripCredentialAnswers(fields, prev) ?? {})
 
     try {
       const createRes = await fetch('/api/price-requests', {
@@ -304,6 +303,7 @@ export function QuoteCheckoutModal({
         return
       }
       clearSavedPromo()
+      setInputs(current => stripCredentialAnswers(fields, current) ?? {})
       window.location.assign(payload.checkoutUrl)
     } catch {
       setError(prodT.checkoutError)
