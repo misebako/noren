@@ -1,6 +1,6 @@
 {
   "name": "noren",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "private": true,
   "description": "Edge reseller store template for Misebako running on Cloudflare Workers (vinext + React 19 + Mantine 9).",
   "license": "Apache-2.0",
@@ -24,7 +24,7 @@
     "@mantine/core": "9.8.2",
     "@mantine/hooks": "9.8.2",
     "@misebako/sdk": "^0.2.12",
-    "@misebako/ui": "^0.4.4",
+    "@misebako/ui": "^0.5.0",
     "lucide-react": "1.78.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
