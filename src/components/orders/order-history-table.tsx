@@ -7,7 +7,7 @@ import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas
 import { orderItemDisplayState } from '@misebako/ui/order-status'
 import { OrderTable, type OrderTableGroup, type OrderTableRow } from '@misebako/ui/order-table'
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
-import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
+import { checkoutStateTone, orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { norenMessages } from '@/i18n'
 import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/order-history'
@@ -35,9 +35,10 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
     const { checkout } = group
     const resumable = checkout && 'checkoutUrl' in checkout
     const awaiting = checkout && awaitingPayment(checkout)
-    const headingState = !checkout ? t.paid : awaiting ? t.awaitingPayment : t.statusLabel.RELEASED
-    const color = !checkout ? 'teal' : awaiting ? 'blue' : 'gray'
-    const tone = !checkout ? 'success' : awaiting ? 'progress' : 'neutral'
+    const settleFailed = checkout && !resumable && checkout.state === 'RESELLER_SETTLE_FAILED'
+    const headingState = !checkout ? t.paid : awaiting ? t.awaitingPayment : settleFailed ? t.checkoutRecordState.RESELLER_SETTLE_FAILED : t.statusLabel.RELEASED
+    const color = !checkout ? 'teal' : awaiting ? 'blue' : settleFailed ? 'red' : 'gray'
+    const tone = !checkout ? 'success' : awaiting ? 'progress' : checkoutStateTone(checkout.state)
     const total = formatPrice(BigInt(group.totalMinor), group.currency, locale)
     const quantity = (checkout?.items ?? group.items).reduce((sum, item) => sum + item.quantity, 0)
     const items = checkout?.items ?? group.items
@@ -56,7 +57,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
           ? <Anchor key={index} component={Link} size="sm" fw={600} href={`/products/${encodeURIComponent(item.skuId)}`}>{item.title} × {item.quantity}</Anchor>
           : <span key={index}>{item.title} × {item.quantity}</span>)}</Group>,
         meta: !group.orderId && date(group.createdAt),
-        note: resumable && <small>{t.resumeCheckoutHint}</small>,
+        note: resumable ? <small>{t.resumeCheckoutHint}</small> : settleFailed ? <small>{t.resellerSettleFailedNote}</small> : undefined,
         amount: total,
         status: <StatusBadge tone={tone}>{resumable
           ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment
