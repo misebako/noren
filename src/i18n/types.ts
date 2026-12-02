@@ -446,6 +446,7 @@ export interface NorenMessages {
     currentPhone: string
     bindButton: string
     rebindButton: string
+    changeNumber: string
     verifyEmailFirstHint: string
     verifyEmailFirstButton: string
     verifyEmailTitle: string

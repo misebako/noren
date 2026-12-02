@@ -80,7 +80,7 @@ export function AccountClient({
   const ordT = norenMessages[locale].orders
   const pCopy = norenMessages[locale].phone
   const botLabels = norenMessages[locale].botCheck
-  const phoneLabels = { ...pCopy, changeNumber: pCopy.rebindButton, close: norenMessages[locale].nav.close, botCheck: botLabels }
+  const phoneLabels = { ...pCopy, changeNumber: pCopy.changeNumber, close: norenMessages[locale].nav.close, botCheck: botLabels }
 
   const { exchanging, exchangeError } = useGrantExchange({
     initialGrant,

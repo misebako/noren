@@ -344,7 +344,7 @@ export function OrderDetailClient({
                   title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.needsInputTitle,
                   label: renew.label ?? t.needsInputLabel,
                   note: t.needsInputNote,
-                  submit: optional ? t.needsInputUpdate(renew.label) : t.needsInputSubmit,
+                  submit: t.needsInputSubmit,
                   toggleSecret: prodT.toggleSecret,
                 }}
               />
