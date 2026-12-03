@@ -24,6 +24,8 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
+import { emailLocalPart, personName } from '@misebako/sdk/person-name'
+import { PersonName } from '@misebako/ui/person-name'
 import { formatPrice } from '@misebako/sdk/money'
 import type {
   PublicBotCheck,
@@ -244,22 +246,13 @@ export function AccountClient({
         <Stack gap="lg">
           <Stack gap={2} miw={0}>
             <Title order={1}>{t.title}</Title>
-            <Group gap={6} wrap="wrap">
-              {displayProfile?.customName && (
-                <>
-                  <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
-                    {displayProfile.customName}
-                  </Text>
-                  <Text size="sm" c="dimmed" aria-hidden="true">·</Text>
-                </>
-              )}
-              <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                {session.email}
-              </Text>
-              <Badge variant="light" color={session.hasMainAccount ? 'blue' : 'gray'} size="sm">
+            <PersonName
+              layout="inline"
+              name={personName({ email: session.email, name: displayProfile?.customName ?? null }, 'self')}
+              badge={<Badge variant="light" color={session.hasMainAccount ? 'blue' : 'gray'} size="sm">
                 {session.hasMainAccount ? t.mainAccountLinked : t.guestOnlyBadge}
-              </Badge>
-            </Group>
+              </Badge>}
+            />
           </Stack>
 
           {notice && (
@@ -296,7 +289,7 @@ export function AccountClient({
 
           <AccountProfileCard
             currentName={displayProfile?.customName ?? null}
-            fallbackLabel={session.email.split('@')[0] ?? ''}
+            fallbackLabel={emailLocalPart(session.email)}
             labels={profileCopy}
             disabled={busy}
             requireEmailVerification={!session.mailboxVerified}

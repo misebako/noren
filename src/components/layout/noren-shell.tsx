@@ -23,6 +23,8 @@ import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
 import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, Settings } from 'lucide-react'
 import { AccountAvatar } from '@misebako/ui/account-avatar'
+import { PersonName } from '@misebako/ui/person-name'
+import { personName } from '@misebako/sdk/person-name'
 import { AccountShell, accountNavCurrent } from '@misebako/ui/account-shell'
 import {
   navCurrent,
@@ -59,7 +61,10 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const ordT = norenMessages[locale].orders
   const storeName = store?.name ?? nav.defaultStoreName
 
-  const accountDisplayLabel = session?.profile?.label ?? session?.email.split('@')[0] ?? ''
+  const accountName = session ? personName({ email: session.email, name: session.profile?.customName ?? null }, 'self') : null
+  const walletLine = session && session.walletAvailableMinor !== null
+    ? `${ordT.walletBalanceLabel}: ${formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}`
+    : null
   const accountAvatar = session ? (
     session.profile ? (
       <AccountAvatar profile={session.profile} size={28} />
@@ -83,15 +88,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
           {session.email[0]?.toUpperCase() ?? 'U'}
         </Avatar>
       )}
-      <Stack gap={0} miw={0}>
-        <Text size="sm" fw={600} truncate title={accountDisplayLabel}>{accountDisplayLabel}</Text>
-        <Text size="xs" c="dimmed" truncate title={session.email}>{session.email}</Text>
-        {session.walletAvailableMinor !== null && (
-          <Text size="xs" c="dimmed">
-            {ordT.walletBalanceLabel}: {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
-          </Text>
-        )}
-      </Stack>
+      {accountName && <PersonName name={accountName} fw={600} notes={[walletLine]} />}
     </Group>
   ) : null
 
@@ -135,20 +132,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
                     {session.email[0]?.toUpperCase() ?? 'U'}
                   </Avatar>
                 )}
-                <Stack gap={0} miw={0}>
-                  <Text size="sm" fw={600} c="var(--mantine-color-text)" truncate title={accountDisplayLabel}>
-                    {accountDisplayLabel}
-                  </Text>
-                  <Text size="xs" c="dimmed" fw={400} truncate title={session.email}>
-                    {session.email}
-                  </Text>
-                  {session.walletAvailableMinor !== null && (
-                    <Text size="xs" c="dimmed" fw={400}>
-                      {ordT.walletBalanceLabel}:{' '}
-                      {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
-                    </Text>
-                  )}
-                </Stack>
+                {accountName && <PersonName name={accountName} fw={600} notes={[walletLine]} />}
               </Group>
             </Menu.Label>
             <Menu.Divider />
