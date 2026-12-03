@@ -37,7 +37,8 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
     const resumable = checkout && 'checkoutUrl' in checkout
     const awaiting = checkout && awaitingPayment(checkout)
     const settleFailed = checkout && !resumable && checkout.state === 'RESELLER_SETTLE_FAILED'
-    const headingState = !checkout ? t.paid : awaiting ? t.awaitingPayment : settleFailed ? t.checkoutRecordState.RESELLER_SETTLE_FAILED : t.statusLabel.RELEASED
+    const refundLabel = checkout && !resumable && checkout.refundStatus ? t.resellerRefundStatus[checkout.refundStatus] : undefined
+    const headingState = refundLabel ?? (!checkout ? t.paid : awaiting ? t.awaitingPayment : settleFailed ? t.checkoutRecordState.RESELLER_SETTLE_FAILED : t.statusLabel.RELEASED)
     const color = !checkout ? 'teal' : awaiting ? 'blue' : settleFailed ? 'red' : 'gray'
     const tone = !checkout ? 'success' : awaiting ? 'progress' : checkoutStateTone(checkout.state)
     const total = formatPrice(BigInt(group.totalMinor), group.currency, locale)
@@ -61,7 +62,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
         note: resumable ? <small>{t.resumeCheckoutHint}</small> : settleFailed ? <small>{t.resellerSettleFailedNote}</small> : undefined,
         amount: total,
         status: (() => {
-          const label = resumable ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment : t.checkoutRecordState[checkout.state]
+          const label = resumable ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment : refundLabel ?? t.checkoutRecordState[checkout.state]
           return group.orderId && label === headingState ? null : <StatusBadge tone={tone}>{label}</StatusBadge>
         })(),
         action: resumable && <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,

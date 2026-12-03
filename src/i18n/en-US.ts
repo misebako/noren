@@ -334,6 +334,7 @@ export const enUSMessages: NorenMessages = {
     checkoutOpen: shared.orders.checkoutOpen,
     awaitingPayment: shared.orders.awaitingPayment,
     checkoutRecordState: shared.orders.checkoutRecordState,
+    resellerRefundStatus: shared.orders.resellerRefundStatus,
     resellerSettleFailedNote: shared.orders.resellerSettleFailedNote,
     title: 'My Orders',
     backToStore: 'Home',

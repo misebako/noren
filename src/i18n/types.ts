@@ -316,6 +316,7 @@ export interface NorenMessages {
     checkoutOpen: string
     awaitingPayment: string
     checkoutRecordState: Record<ResellerCheckoutRecord['state'], string>
+    resellerRefundStatus: Record<NonNullable<ResellerCheckoutRecord['refundStatus']>, string>
     resellerSettleFailedNote: string
     title: string
     backToStore: string

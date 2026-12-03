@@ -334,6 +334,7 @@ export const zhCNMessages: NorenMessages = {
     checkoutOpen: shared.orders.checkoutOpen,
     awaitingPayment: shared.orders.awaitingPayment,
     checkoutRecordState: shared.orders.checkoutRecordState,
+    resellerRefundStatus: shared.orders.resellerRefundStatus,
     resellerSettleFailedNote: shared.orders.resellerSettleFailedNote,
     title: '我的订单',
     backToStore: '首页',
