@@ -1,75 +1,110 @@
 # Noren
 
-Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built with [vinext](https://github.com/cloudflare/vinext), React 19, Mantine 9, [`@misebako/sdk`](https://github.com/misebako/packages/tree/main/packages/sdk), [`@misebako/i18n`](https://github.com/misebako/packages/tree/main/packages/i18n), and [`@misebako/ui`](https://github.com/misebako/packages/tree/main/packages/ui).
+A standalone reseller storefront for **Misebako**, running on Cloudflare Workers under your own domain. Manage your catalog, retail prices, branding, promo codes, and payment channels in your Misebako workspace—Noren serves a fast storefront to your buyers worldwide.
 
-## Features
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/misebako/noren)
 
-- **Edge-Cached Catalog & Help Center:** Multi-tier caching across L1 isolate memory (10 s) and L2 Cloudflare KV (`NOREN_CACHE`, 5 min stale-while-revalidate with 24 h stale fallback), using conditional `ETag` (`304`) requests and graceful suspended/disabled fallback.
-- **Localized Storefront & Display FX:** Server-rendered catalog (`/products`, `/products/[skuId]`, `/products/p/[productId]`), search, help center (`/help`, `/help/[slug]`), referral attribution (`/r/[code]`), automatic locale resolution (`en-US`, `zh-CN`, `zh-HK`), display-currency conversion, and light/dark/auto appearance switching.
-- **Cart, Dynamic Quotes & Checkout Handoff:** Fixed-price and dynamic quote-form cart items (`/cart`, `/api/price-requests`, `/api/cart/configured`), promo-code preview, and idempotent checkout creation (`/api/checkout`) handing off to the upstream Misebako payment page.
-- **My Orders:** Expand an order to see its items, search by order number or full item ID, and reopen an unpaid checkout. Product names open the catalog; **View** opens item details (`/orders/[id]`) for delivered codes, missing information, cancellation, and refund requests. Older upstream servers without order groups show individual items.
-- While a payment is pending, the list refreshes automatically. A numbered checkout that expires moves from **Awaiting Payment** to **Closed**; expand it to see why it closed. Closed checkouts have no **Pay** action.
-- **Account:** Email OTP login, main-store authentication handoff, device sign-out, and phone binding or rebinding (`/account`). Once signed in, **My Orders** and **Settings** share one account navigation: a sidebar on wide screens, a tab strip on phones, and the same list in the avatar menu.
+## What You Get
 
-## Prerequisites
+- **Fast, Global Storefront:** Your product catalog, search, help center, and custom homepage are served from Cloudflare's edge network for fast page loads anywhere.
+- **Multi-Language & Multi-Currency:** Automatic language support (English, Simplified Chinese, and Traditional Chinese), display currency conversion, and light/dark appearance switching.
+- **Complete Shopping Experience:** Fixed-price and live-quoted items, verification forms, shopping cart, promo codes, affiliate referral links, and seamless checkout handoff.
+- **Buyer Accounts & Order Tracking:** Email verification-code sign-in, phone binding, live payment status updates, expandable order cards, delivered items, and self-service cancellation or refund requests.
+- **Zero-Code Store Management:** Update products, retail prices, store notices, support links, and payment methods directly in Misebako—no redeployment required.
 
-- **Node.js 24+** and **pnpm 12**
-- A **Cloudflare Workers** account with a KV namespace bound as `NOREN_CACHE` in [`wrangler.jsonc`](wrangler.jsonc)
-- An upstream **Misebako** store with a reseller edge API key (`reseller:serve`) created under **API Keys → Reseller Store**
+## Before You Start
 
-## Configuration
+You will need:
 
-| Variable / Binding | Type | Required | Description |
-| --- | --- | --- | --- |
-| `UPSTREAM_ORIGIN` | Env / Secret | Yes | Origin of the upstream Misebako main store (e.g. `https://store.example.com`). |
-| `MIS_API_KEY` | Secret | Yes | Reseller store edge API key bound to this store in Misebako **API Keys → Reseller Store** (`reseller:serve`). |
-| `MIS_WEBHOOK_SECRET` | Secret | No | HMAC-SHA256 secret for instant `/_noren/revalidate` cache purges. Automatically synced from the upstream `X-Reseller-Webhook-Key` response header when omitted. |
-| `NOREN_CACHE` | KV Namespace | Recommended | Cloudflare KV namespace binding configured in `wrangler.jsonc` for L2 catalog, help, and webhook-key caching. |
+- A [Cloudflare](https://dash.cloudflare.com/) account (the free Workers plan works).
+- A GitHub account (Cloudflare creates a copy of Noren in your account for automatic builds and updates).
+- A reseller store in your Misebako main store under **Reseller Stores** (`/workspace/resellers`).
 
-For local development, copy `.dev.vars.example` to `.dev.vars` and fill in `UPSTREAM_ORIGIN` and `MIS_API_KEY`. For production deployments, store secrets with `wrangler secret put`:
+## Quick Start
 
-```sh
-wrangler secret put UPSTREAM_ORIGIN
-wrangler secret put MIS_API_KEY
-# Optional (auto-synced from upstream when omitted):
-# wrangler secret put MIS_WEBHOOK_SECRET
-```
+### 1. Prepare Your Store in Misebako
 
-## Instant Cache Revalidation
+1. Sign in to your Misebako main store and open **Reseller Stores** (`/workspace/resellers`).
+2. Create a store (or open an existing one), set your **Store Name** and **Custom Domain** (for example, `shop.example.com`), and list the products you want to sell.
+3. Open the **Deployment** tab and click **Generate & Bind Key**.
+4. Keep this tab open—you will copy `UPSTREAM_ORIGIN` and `MIS_API_KEY` into Cloudflare in Step 3.
 
-For instant cache purges via `POST /_noren/revalidate`, publish the DNS TXT record shown in the Misebako reseller workspace:
+### 2. Deploy to Cloudflare
 
-- **Name:** `_misebako.<store-hostname>`
-- **Value:** `misebako-reseller=<store-id>`
+1. Click the **Deploy to Cloudflare** button at the top of this page and sign in to Cloudflare and GitHub.
+2. Follow the setup wizard. Cloudflare will fork this repository to your GitHub account, automatically create the `NOREN_CACHE` KV namespace, and deploy your Worker.
+3. If you open the Worker URL right away, you will see a **Store Coming Soon** page until you add your store credentials below.
 
-The upstream Misebako store verifies this TXT record before each push and connects only to a verified public IPv4 address over HTTPS. A missing record, IPv6-only host, or failed DNS check disables push invalidation without affecting normal cache refreshes. Never place `MIS_WEBHOOK_SECRET` or `MIS_API_KEY` in DNS.
+### 3. Connect Your Misebako Store
 
-Incoming revalidation requests are verified using Web Crypto HMAC-SHA256 (`X-Misebako-Timestamp` and `X-Misebako-Signature`) with bounded clock skew before purging all localized catalog and help entries from L1 memory and `NOREN_CACHE`.
+1. In the Cloudflare Dashboard, open your newly created Worker and go to **Settings → Variables and Secrets**.
+2. Add the following values from your Misebako **Deployment** tab:
 
-## Security Model
+| Name | Type | Description |
+| --- | --- | --- |
+| `UPSTREAM_ORIGIN` | Text or Secret | Your Misebako main store URL, including `https://` and no trailing path (e.g. `https://store.example.com`). |
+| `MIS_API_KEY` | Secret | The store API key generated in your Misebako **Deployment** tab. |
+| `MIS_WEBHOOK_SECRET` | Secret | Leave blank in most cases—Noren syncs it from your main store automatically. Set it only if you want to override it manually. |
 
-- All mutating `/api/*` routes are strictly scoped to same-origin browser requests (`src/proxy.ts` requires an exact `Origin` match—including scheme and port—and rejects conflicting Fetch Metadata headers).
-- Server-to-server integrations should call the authenticated upstream Misebako reseller API directly rather than Noren `/api/*` routes.
-- Buyer and quote sessions are stored in `HttpOnly`, `SameSite=Lax` cookies (`Secure` over HTTPS).
-- The signed `/_noren/revalidate` endpoint operates independently of browser cookies.
+3. Save and deploy. Refresh your Worker URL and your storefront will be live.
 
-## Development & Deployment
+### 4. Connect Your Custom Domain
+
+1. In your Worker's **Settings → Domains & Routes**, click **Add → Custom Domain**.
+2. Enter the exact hostname you configured in Misebako (for example, `shop.example.com`).
+3. Cloudflare automatically provisions an SSL certificate and routes traffic to your storefront.
+
+## Instant Storefront Updates
+
+Catalog, price, and storefront setting changes sync automatically within a few minutes. If you want changes made in Misebako to appear on your storefront immediately, add the **DNS TXT Verification Record** shown in your Misebako **Deployment** tab:
+
+- **Type:** `TXT`
+- **Name:** `_misebako.<your-domain>` (for example, `_misebako.shop.example.com`)
+- **Content:** `misebako-reseller=<your-store-id>`
+
+> [!IMPORTANT]
+> Never place `MIS_API_KEY` or `MIS_WEBHOOK_SECRET` in DNS records. Only the `misebako-reseller=<your-store-id>` value belongs in the TXT record.
+
+If this record is not configured (or if your domain is IPv6-only), your storefront continues to work normally and refreshes on its regular schedule.
+
+## Keeping Your Store Up to Date
+
+Because Cloudflare deploys from your forked GitHub repository, updating Noren takes one click:
+
+1. Open your forked `noren` repository on GitHub.
+2. Click **Sync fork → Update branch**.
+3. Cloudflare Workers Builds automatically builds and deploys the new version to your live storefront.
+
+## Troubleshooting
+
+- **Storefront shows "Store Coming Soon":** Verify that both `UPSTREAM_ORIGIN` (with `https://`) and `MIS_API_KEY` are saved in your Worker's **Settings → Variables and Secrets** and deployed.
+- **Price or catalog changes aren't showing yet:** Without the DNS TXT verification record, updates refresh automatically every few minutes. Add the TXT record above for instant updates.
+- **Buyers can't check out or receive verification codes:** In your Misebako reseller workspace, make sure at least one payment method is enabled under **Payment Channels**, and configure **Human Verification** under **Deployment** if required by the main store.
+
+<details>
+<summary>Manual CLI deployment & local development</summary>
+
+Requires **Node.js 24+** and **pnpm 12**.
 
 ```sh
 pnpm install --frozen-lockfile
 cp .dev.vars.example .dev.vars
+# Fill in UPSTREAM_ORIGIN and MIS_API_KEY in .dev.vars
 
-pnpm dev         # Start local Vite / Cloudflare Workers dev server
-pnpm typecheck   # Generate Wrangler types and run TypeScript check
-pnpm build       # Build production Workers bundle via vinext
-pnpm deploy      # Deploy to Cloudflare Workers via vinext
+pnpm dev         # Run locally
+pnpm typecheck   # Run TypeScript checks
+pnpm build       # Build production Workers bundle
+pnpm deploy      # Deploy with Wrangler / vinext
 ```
 
-## Related Open-Source Projects
+To set secrets via Wrangler CLI:
 
-- [`@misebako/sdk`](https://github.com/misebako/packages/tree/main/packages/sdk) — Shared TypeScript contracts, money helpers, HMAC verification, and typed reseller edge client.
-- [`@misebako/i18n`](https://github.com/misebako/packages/tree/main/packages/i18n) — Shared zero-React buyer translations, API error messages, and locale negotiation helpers.
-- [`@misebako/ui`](https://github.com/misebako/packages/tree/main/packages/ui) — Shared router-agnostic React 19 + Mantine 9 commerce UI components and themes.
+```sh
+wrangler secret put UPSTREAM_ORIGIN
+wrangler secret put MIS_API_KEY
+```
+
+</details>
 
 ## License
 
