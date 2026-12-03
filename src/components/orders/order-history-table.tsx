@@ -5,17 +5,19 @@ import { Anchor, Badge, Button, Group } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
 import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas'
 import { orderItemDisplayState } from '@misebako/ui/order-status'
-import { OrderTable, type OrderTableGroup, type OrderTableRow } from '@misebako/ui/order-table'
+import { OrderCards } from '@misebako/ui/order-cards'
+import type { OrderTableGroup, OrderTableRow } from '@misebako/ui/order-table'
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
 import { checkoutStateTone, orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { norenMessages } from '@/i18n'
 import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/order-history'
 
+/** One card per order; an item or checkout line repeats the status only when it differs from its order's. */
 export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; expandMatches: boolean }) {
   const t = norenMessages[locale].orders
   const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { timeZone: 'UTC' })
-  function itemRow(item: ResellerOrderSummary, showDate: boolean): OrderTableRow {
+  function itemRow(item: ResellerOrderSummary, showDate: boolean, heading?: string): OrderTableRow {
     const state = orderItemDisplayState(item)
     const needsInput = state === 'NEEDS_INPUT'
     const price = (showBaseWhenConverted: boolean) => <OfferPriceText minor={item.totalMinor} currency={item.currency}
@@ -24,9 +26,8 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
       key: item.id,
       title: <Anchor component={Link} href={`/products/${encodeURIComponent(item.skuId)}`} fw={600} size="sm">{item.title}</Anchor>,
       meta: [showDate ? date(item.createdAt) : '', t.quantityText(item.quantity), item.cartLabel, item.accountMask].filter(Boolean).join(' · '),
-      compactSummary: <>{price(false)}<StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge></>,
       amount: price(true),
-      status: <StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge>,
+      status: t.statusLabel[state] === heading ? null : <StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge>,
       action: <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
         color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>,
     }
@@ -59,13 +60,13 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
         meta: !group.orderId && date(group.createdAt),
         note: resumable ? <small>{t.resumeCheckoutHint}</small> : settleFailed ? <small>{t.resellerSettleFailedNote}</small> : undefined,
         amount: total,
-        status: <StatusBadge tone={tone}>{resumable
-          ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment
-          : t.checkoutRecordState[checkout.state]}</StatusBadge>,
+        status: (() => {
+          const label = resumable ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment : t.checkoutRecordState[checkout.state]
+          return group.orderId && label === headingState ? null : <StatusBadge tone={tone}>{label}</StatusBadge>
+        })(),
         action: resumable && <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,
-      }] : group.items.map(item => itemRow(item, !group.orderId)),
+      }] : group.items.map(item => itemRow(item, !group.orderId, group.orderId ? headingState : undefined)),
     }
   })
-  return <OrderTable label={t.title} groups={sections}
-    headers={{ product: t.productLabel, amount: t.amountColumn, status: t.statusColumn, actions: t.actionsColumn }} />
+  return <OrderCards label={t.title} groups={sections} />
 }

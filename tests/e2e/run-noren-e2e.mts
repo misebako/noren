@@ -215,7 +215,7 @@ async function checkCartCheckout(browser: Browser) {
 
 async function reopenCheckout(history: Page, checkoutUrl: string, total: string) {
   await history.goto(`${NOREN}/orders?locale=en-US`)
-  const table = history.getByRole('table', { name: 'My Orders' })
+  const table = history.getByRole('list', { name: 'My Orders' })
   const resume = table.getByRole('link', { name: 'Pay', exact: true })
   await history.getByRole('button', { name: 'Delivered', exact: true }).click()
   await resume.waitFor({ state: 'hidden' })
@@ -263,7 +263,7 @@ async function checkGuestCheckoutRecovery(browser: Browser) {
       await tx.resellerCheckoutIntent.update({ where: { id: draft.id }, data: { state: 'AWAITING_PAYMENT', checkoutPaymentId: order.id } })
       return order
     })
-    const table = history.getByRole('table', { name: 'My Orders' })
+    const table = history.getByRole('list', { name: 'My Orders' })
     const heading = table.getByRole('button', { name: `Order #${order.id.slice(0, 8).toUpperCase()}` })
     await heading.waitFor()
     await heading.waitFor({ state: 'hidden' })
@@ -592,7 +592,7 @@ async function main() {
     assert.equal(refundStatus.status(), 200)
     assert.deepEqual(await refundStatus.json(), { details: null })
     await page.goto(`${NOREN}/orders?locale=en-US`, { waitUntil: 'load' })
-    const myOrders = page.getByRole('table', { name: 'My Orders' })
+    const myOrders = page.getByRole('list', { name: 'My Orders' })
     const group = myOrders.getByRole('button', { name: `Order ${orderNumber}`, exact: true })
     for (const search of [orderNumber, deliveredId]) {
       await page.getByLabel('Order No. or Item ID', { exact: true }).fill(search)
