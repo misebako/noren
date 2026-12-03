@@ -1,13 +1,17 @@
 const cartMarker = 'cartCheckoutId'
+const allowedHttpsPorts = new Set([443, 2053, 2083, 2087, 2096, 8443])
 
 function sameSiteReturnUrl(domain: string, candidate?: string): URL {
-  const allowHttp = domain.endsWith('.test') || domain.endsWith('.local')
+  const allowHttp = process.env.NODE_ENV !== 'production' && (domain.endsWith('.test') || domain.endsWith('.local'))
   const fallback = new URL(`${allowHttp ? 'http' : 'https'}://${domain}/orders`)
   if (!candidate) return fallback
   try {
     const url = new URL(candidate)
-    const allowed = url.protocol === 'https:' || (allowHttp && url.protocol === 'http:')
-    return allowed && url.hostname.toLowerCase() === domain.toLowerCase() ? url : fallback
+    const allowedScheme = url.protocol === 'https:' || (allowHttp && url.protocol === 'http:')
+    const allowedPort = allowHttp || !url.port || allowedHttpsPorts.has(Number(url.port))
+    return allowedScheme && allowedPort && !url.username && !url.password && url.hostname.toLowerCase() === domain.toLowerCase()
+      ? url
+      : fallback
   } catch {
     return fallback
   }

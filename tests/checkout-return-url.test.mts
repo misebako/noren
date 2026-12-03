@@ -22,9 +22,23 @@ test('checkout discards untrusted duplicate and encoded cart markers without rew
   assert.equal(resolveCheckoutReturnUrl(domain, `${base}?cartCheckoutId=stale#done`), `${base}#done`)
 })
 
-test('checkout never accepts a foreign or insecure return destination', () => {
-  for (const target of ['https://foreign.example/done', `http://${domain}/done`, 'invalid']) {
+test('checkout never accepts a foreign, insecure, credentialed, or disallowed-port return destination', () => {
+  for (const target of [
+    'https://foreign.example/done',
+    `http://${domain}/done`,
+    `https://${domain}:8080/done`,
+    `https://user:pass@${domain}/done`,
+    'invalid',
+  ]) {
     assert.equal(resolveCheckoutReturnUrl(domain, target, marker), `https://${domain}/orders?cartCheckoutId=${marker}`)
   }
+  assert.equal(resolveCheckoutReturnUrl(domain, `https://${domain}:8443/done`), `https://${domain}:8443/done`)
   assert.equal(resolveCheckoutReturnUrl('shop.test', 'http://shop.test/paid'), 'http://shop.test/paid')
+  const prevEnv = process.env.NODE_ENV
+  try {
+    ;(process.env as Record<string, string | undefined>).NODE_ENV = 'production'
+    assert.equal(resolveCheckoutReturnUrl('shop.test', 'http://shop.test/paid'), 'https://shop.test/orders')
+  } finally {
+    ;(process.env as Record<string, string | undefined>).NODE_ENV = prevEnv
+  }
 })
