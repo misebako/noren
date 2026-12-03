@@ -1,3 +1,4 @@
+import type { SharedProfileMessages } from '@misebako/i18n'
 import type { ResellerCheckoutRecord, ResellerOrderState, ResellerOriginalRefundResponse, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
@@ -21,7 +22,7 @@ export interface NorenMessages {
     privacy: string
     orders: string
     account: string
-    accountSecurity: string
+    accountSettings: string
     signIn: string
     cart: string
     region: string
@@ -29,6 +30,7 @@ export interface NorenMessages {
   }
   account: {
     title: string
+    securitySection: string
     signInTitle: string
     welcome: (store: string) => string
     signInSubtitle: string
@@ -440,6 +442,7 @@ export interface NorenMessages {
     retry: string
     reload: string
   }
+  profile: SharedProfileMessages
   phone: {
     sectionTitle: string
     verifiedBadge: string

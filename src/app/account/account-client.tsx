@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActionIcon,
@@ -11,9 +12,9 @@ import {
   Button,
   CopyButton,
   DataList,
+  Divider,
   EmptyState,
   Flex,
-  Grid,
   Group,
   Loader,
   Modal,
@@ -27,7 +28,9 @@ import {
 import { formatPrice } from '@misebako/sdk/money'
 import type {
   PublicBotCheck,
+  ResellerBuyerDisplayProfile,
   ResellerBuyerProfileResponse,
+  ResellerBuyerProfileUpdateResponse,
   ResellerLocale,
   ResellerPhoneConfigResponse,
   ResellerPhoneSendInput,
@@ -36,8 +39,10 @@ import type {
   ResellerPhoneVerifyResponse,
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
+import { AccountAvatar } from '@misebako/ui/account-avatar'
+import { AccountProfileCard } from '@misebako/ui/account-profile-card'
 import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
-import { Check, Copy, Laptop, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
+import { Check, Copy, Laptop, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
@@ -74,10 +79,12 @@ export function AccountClient({
   initialGrant?: string | null
   nextPath?: string | null
 }) {
+  const router = useRouter()
   const { session: liveSession, refresh, signOut } = useBuyer()
   const session = liveSession ?? initialSession
   const t = norenMessages[locale].account
   const ordT = norenMessages[locale].orders
+  const profileCopy = norenMessages[locale].profile
   const pCopy = norenMessages[locale].phone
   const botLabels = norenMessages[locale].botCheck
   const phoneLabels = { ...pCopy, changeNumber: pCopy.changeNumber, close: norenMessages[locale].nav.close, botCheck: botLabels }
@@ -98,12 +105,18 @@ export function AccountClient({
   const [revokeAllOpen, setRevokeAllOpen] = useState(false)
   const [revokeAllError, setRevokeAllError] = useState<string | null>(null)
   const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
-  const [verifyEmailOpen, setVerifyEmailOpen] = useState(false)
+  const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | null>(null)
+  const [profileOverride, setProfileOverride] = useState<ResellerBuyerDisplayProfile | null>(null)
   const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
 
+  const displayProfile = profileOverride ?? session?.profile ?? null
   const phoneVerified = Boolean(session?.phone?.verified)
   const phoneMask = session?.phone?.mask ?? null
   const showPhoneCard = Boolean(session && (session.smsEnabled || phoneVerified))
+
+  useEffect(() => {
+    setProfileOverride(null)
+  }, [session?.email, session?.profile?.customName, session?.profile?.label])
 
   useEffect(() => {
     setRecentOrders(readRecentOrders())
@@ -185,6 +198,25 @@ export function AccountClient({
     }
   }
 
+  async function handleSaveProfileName(name: string) {
+    setNotice(null)
+    setActionError(null)
+    try {
+      const result = await fetchNorenJson<ResellerBuyerProfileUpdateResponse>('/api/auth/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      setProfileOverride(result.profile)
+      setNotice(profileCopy.saved)
+      await refresh()
+      router.refresh()
+    } catch (err) {
+      const code = err instanceof NorenApiError ? err.code : 'network'
+      setActionError(localizedNorenError(locale, code, profileCopy.failedFallback))
+    }
+  }
+
   return (
     <Stack gap="lg" maw={760} mx="auto">
       {exchanging ? (
@@ -214,12 +246,24 @@ export function AccountClient({
         <Stack gap="lg">
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Group wrap="nowrap">
-              <Avatar size={44} radius="xl" color="blue" aria-hidden="true">
-                {session.email[0]?.toUpperCase() ?? 'U'}
-              </Avatar>
+              {displayProfile ? (
+                <AccountAvatar profile={displayProfile} size={48} />
+              ) : (
+                <Avatar size={48} radius="xl" color="blue" aria-hidden="true">
+                  {session.email[0]?.toUpperCase() ?? 'U'}
+                </Avatar>
+              )}
               <Stack gap={2} miw={0}>
                 <Title order={1} size="h2">{t.title}</Title>
-                <Group gap="xs" wrap="wrap">
+                <Group gap={6} wrap="wrap">
+                  {displayProfile?.customName && (
+                    <>
+                      <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                        {displayProfile.customName}
+                      </Text>
+                      <Text size="sm" c="dimmed" aria-hidden="true">·</Text>
+                    </>
+                  )}
                   <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
                     {session.email}
                   </Text>
@@ -267,57 +311,30 @@ export function AccountClient({
             </Paper>
           )}
 
-          {showPhoneCard && (
-            <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }} id="phone">
-              <Grid gap="lg" align="center">
-                <Grid.Col span={{ base: 12, md: 5 }}>
-                  <Group gap="xs">
-                    <ThemeIcon variant="light" radius="md" size="md" color={phoneVerified ? 'teal' : 'gray'}>
-                      <Smartphone size={16} aria-hidden />
-                    </ThemeIcon>
-                    <Title order={2} size="h4">{pCopy.sectionTitle}</Title>
-                    <Badge color={phoneVerified ? 'teal' : 'gray'} variant="light" size="sm">
-                      {phoneVerified ? pCopy.verifiedBadge : pCopy.unverifiedBadge}
-                    </Badge>
-                  </Group>
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, md: 7 }}>
-                  <Stack gap="sm">
-                    {phoneVerified && phoneMask && (
-                      <Group gap="xs">
-                        <Text size="sm" c="dimmed">{pCopy.currentPhone}:</Text>
-                        <Text size="sm" fw={600}>{phoneMask}</Text>
-                      </Group>
-                    )}
-                    {!session.mailboxVerified ? (
-                      <Stack gap="xs" align="flex-start">
-                        <Text size="xs" c="dimmed">{pCopy.verifyEmailFirstHint}</Text>
-                        <Button
-                          variant="light"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => setVerifyEmailOpen(true)}
-                        >
-                          {pCopy.verifyEmailFirstButton}
-                        </Button>
-                      </Stack>
-                    ) : (
-                      <Group gap="xs">
-                        <Button
-                          variant={phoneVerified ? 'light' : 'filled'}
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')}
-                        >
-                          {phoneVerified ? pCopy.rebindButton : pCopy.bindButton}
-                        </Button>
-                      </Group>
-                    )}
-                  </Stack>
-                </Grid.Col>
-              </Grid>
-            </Paper>
-          )}
+          <AccountProfileCard
+            currentName={displayProfile?.customName ?? null}
+            fallbackLabel={session.email.split('@')[0] ?? ''}
+            labels={profileCopy}
+            disabled={busy}
+            requireEmailVerification={!session.mailboxVerified}
+            onRequestEmailVerify={() => setVerifyEmailPurpose('profile')}
+            onSaveName={handleSaveProfileName}
+            phone={showPhoneCard ? {
+              verified: phoneVerified,
+              mask: phoneMask,
+              labels: pCopy,
+              requireEmailVerification: !session.mailboxVerified,
+              onRequestEmailVerify: () => setVerifyEmailPurpose('phone'),
+              onAction: () => setPhoneModalMode(phoneVerified ? 'rebind' : 'bind'),
+            } : null}
+          />
+
+          <Group gap="sm" mt="xs">
+            <Text size="xs" fw={600} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>
+              {t.securitySection}
+            </Text>
+            <Divider flex={1} />
+          </Group>
 
           <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
             <Stack gap="md">
@@ -494,9 +511,9 @@ export function AccountClient({
           />
 
           <Modal
-            opened={verifyEmailOpen}
-            onClose={() => setVerifyEmailOpen(false)}
-            title={pCopy.verifyEmailTitle}
+            opened={verifyEmailPurpose !== null}
+            onClose={() => setVerifyEmailPurpose(null)}
+            title={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailTitle : pCopy.verifyEmailTitle}
             centered
             closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
           >
@@ -505,10 +522,13 @@ export function AccountClient({
               store={store}
               embedded
               title=""
-              subtitle={pCopy.verifyEmailSubtitle}
+              subtitle={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailSubtitle : pCopy.verifyEmailSubtitle}
               onVerified={() => {
-                setVerifyEmailOpen(false)
-                setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')
+                const purpose = verifyEmailPurpose
+                setVerifyEmailPurpose(null)
+                if (purpose === 'phone') {
+                  setPhoneModalMode(phoneVerified ? 'rebind' : 'bind')
+                }
               }}
             />
           </Modal>

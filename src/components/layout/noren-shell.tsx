@@ -21,7 +21,8 @@ import {
 import { useMounted } from '@mantine/hooks'
 import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
-import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, Settings } from 'lucide-react'
+import { AccountAvatar } from '@misebako/ui/account-avatar'
 import {
   navCurrent,
   SkipLink,
@@ -57,10 +58,15 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const ordT = norenMessages[locale].orders
   const storeName = store?.name ?? nav.defaultStoreName
 
+  const accountDisplayLabel = session?.profile?.label ?? session?.email.split('@')[0] ?? ''
   const accountAvatar = session ? (
-    <Avatar size={28} radius="xl" color="blue" aria-hidden="true">
-      {session.email[0]?.toUpperCase() ?? 'U'}
-    </Avatar>
+    session.profile ? (
+      <AccountAvatar profile={session.profile} size={28} />
+    ) : (
+      <Avatar size={28} radius="xl" color="blue" aria-hidden="true">
+        {session.email[0]?.toUpperCase() ?? 'U'}
+      </Avatar>
+    )
   ) : (
     <CircleUserRound size={20} aria-hidden="true" />
   )
@@ -98,11 +104,18 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
           <>
             <Menu.Label>
               <Group gap="sm" wrap="nowrap" py={4}>
-                <Avatar size={38} radius="xl" color="blue" aria-hidden="true">
-                  {session.email[0]?.toUpperCase() ?? 'U'}
-                </Avatar>
+                {session.profile ? (
+                  <AccountAvatar profile={session.profile} size={38} />
+                ) : (
+                  <Avatar size={38} radius="xl" color="blue" aria-hidden="true">
+                    {session.email[0]?.toUpperCase() ?? 'U'}
+                  </Avatar>
+                )}
                 <Stack gap={0} miw={0}>
-                  <Text size="sm" fw={600} c="var(--mantine-color-text)" truncate title={session.email}>
+                  <Text size="sm" fw={600} c="var(--mantine-color-text)" truncate title={accountDisplayLabel}>
+                    {accountDisplayLabel}
+                  </Text>
+                  <Text size="xs" c="dimmed" fw={400} truncate title={session.email}>
                     {session.email}
                   </Text>
                   {session.walletAvailableMinor !== null && (
@@ -118,8 +131,8 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
             <Menu.Item component={Link} href="/orders" leftSection={<ClipboardList size={16} aria-hidden />}>
               {nav.orders}
             </Menu.Item>
-            <Menu.Item component={Link} href="/account" leftSection={<ShieldCheck size={16} aria-hidden />}>
-              {nav.accountSecurity}
+            <Menu.Item component={Link} href="/account" leftSection={<Settings size={16} aria-hidden />}>
+              {nav.accountSettings}
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item
