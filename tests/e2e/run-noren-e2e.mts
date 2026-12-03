@@ -428,6 +428,18 @@ async function main() {
     assert.ok(zhAccountText.includes(otpGuestEmail), 'Signed-in email must be displayed on /account')
     assert.ok(zhAccountText.includes('浏览器会话'), 'zh-CN session card must use "浏览器会话"')
     assert.ok(!zhAccountText.includes('其他设备'), 'zh-CN active current session must NEVER display "其他设备"')
+    const accountNav = page.getByRole('navigation', { name: '账户', exact: true })
+    await accountNav.waitFor({ state: 'attached', timeout: 15000 })
+    assert.equal(await accountNav.getByRole('link', { name: '设置', exact: true }).getAttribute('aria-current'), 'page')
+    await accountNav.getByRole('link', { name: '我的订单', exact: true }).click()
+    await page.waitForURL(u => u.pathname === '/orders')
+    assert.equal(await accountNav.getByRole('link', { name: '我的订单', exact: true }).getAttribute('aria-current'), 'page')
+    if (process.env.NOREN_E2E_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.NOREN_E2E_SCREENSHOTS}/noren-orders-desktop.png` })
+      await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
+      await page.screenshot({ path: `${process.env.NOREN_E2E_SCREENSHOTS}/noren-account-desktop.png` })
+    }
+    await page.goto(`${NOREN}/account`, { waitUntil: 'load' })
     console.log('[PASS] Noren Email OTP sign-in & zh-CN session copy verified')
 
     // 5b. Strong-credential (OPAQUE password) buyer on Noren /account redirects to main-site /r-auth -> password login -> direct grant handoff back to Noren

@@ -7,7 +7,6 @@ import {
   ActionIcon,
   Alert,
   Anchor,
-  Avatar,
   Badge,
   Button,
   CopyButton,
@@ -39,7 +38,6 @@ import type {
   ResellerPhoneVerifyResponse,
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
-import { AccountAvatar } from '@misebako/ui/account-avatar'
 import { AccountProfileCard } from '@misebako/ui/account-profile-card'
 import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
 import { Check, Copy, Laptop, LogOut, RefreshCw, Trash2 } from 'lucide-react'
@@ -218,7 +216,7 @@ export function AccountClient({
   }
 
   return (
-    <Stack gap="lg" maw={760} mx="auto">
+    <Stack gap="lg" maw={session ? '54rem' : 760} mx={session ? undefined : 'auto'}>
       {exchanging ? (
         <Paper withBorder radius="md" p="xl">
           <Group gap="sm" justify="center" role="status">
@@ -244,40 +242,25 @@ export function AccountClient({
         </Stack>
       ) : (
         <Stack gap="lg">
-          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-            <Group wrap="nowrap">
-              {displayProfile ? (
-                <AccountAvatar profile={displayProfile} size={48} />
-              ) : (
-                <Avatar size={48} radius="xl" color="blue" aria-hidden="true">
-                  {session.email[0]?.toUpperCase() ?? 'U'}
-                </Avatar>
-              )}
-              <Stack gap={2} miw={0}>
-                <Title order={1} size="h2">{t.title}</Title>
-                <Group gap={6} wrap="wrap">
-                  {displayProfile?.customName && (
-                    <>
-                      <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
-                        {displayProfile.customName}
-                      </Text>
-                      <Text size="sm" c="dimmed" aria-hidden="true">·</Text>
-                    </>
-                  )}
-                  <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                    {session.email}
+          <Stack gap={2} miw={0}>
+            <Title order={1}>{t.title}</Title>
+            <Group gap={6} wrap="wrap">
+              {displayProfile?.customName && (
+                <>
+                  <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                    {displayProfile.customName}
                   </Text>
-                  <Badge variant="light" color={session.hasMainAccount ? 'blue' : 'gray'} size="sm">
-                    {session.hasMainAccount ? t.mainAccountLinked : t.guestOnlyBadge}
-                  </Badge>
-                </Group>
-              </Stack>
+                  <Text size="sm" c="dimmed" aria-hidden="true">·</Text>
+                </>
+              )}
+              <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                {session.email}
+              </Text>
+              <Badge variant="light" color={session.hasMainAccount ? 'blue' : 'gray'} size="sm">
+                {session.hasMainAccount ? t.mainAccountLinked : t.guestOnlyBadge}
+              </Badge>
             </Group>
-            <Group gap="md">
-              <Anchor component={Link} href="/orders" size="sm">{t.openOrders}</Anchor>
-              <Anchor component={Link} href="/cart" size="sm">{t.openCart}</Anchor>
-            </Group>
-          </Group>
+          </Stack>
 
           {notice && (
             <Alert color="teal" variant="light" role="status">

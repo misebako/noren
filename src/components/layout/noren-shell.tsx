@@ -23,6 +23,7 @@ import { formatPrice } from '@misebako/sdk/money'
 import { mailtoHref, type ResellerLocale, type ResellerPublicInfo } from '@misebako/sdk/schemas'
 import { AlertTriangle, CircleUserRound, ClipboardList, LogIn, LogOut, RefreshCw, Settings } from 'lucide-react'
 import { AccountAvatar } from '@misebako/ui/account-avatar'
+import { AccountShell, accountNavCurrent } from '@misebako/ui/account-shell'
 import {
   navCurrent,
   SkipLink,
@@ -71,6 +72,29 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
     <CircleUserRound size={20} aria-hidden="true" />
   )
 
+  // One list for the header menu and the account sidebar, so both name and mark the same pages.
+  const accountEntries = accountNavEntries(locale, pathname)
+  const accountIdentity = session ? (
+    <Group gap="sm" wrap="nowrap">
+      {session.profile ? (
+        <AccountAvatar profile={session.profile} size={40} />
+      ) : (
+        <Avatar size={40} radius="xl" color="blue" aria-hidden="true">
+          {session.email[0]?.toUpperCase() ?? 'U'}
+        </Avatar>
+      )}
+      <Stack gap={0} miw={0}>
+        <Text size="sm" fw={600} truncate title={accountDisplayLabel}>{accountDisplayLabel}</Text>
+        <Text size="xs" c="dimmed" truncate title={session.email}>{session.email}</Text>
+        {session.walletAvailableMinor !== null && (
+          <Text size="xs" c="dimmed">
+            {ordT.walletBalanceLabel}: {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
+          </Text>
+        )}
+      </Stack>
+    </Group>
+  ) : null
+
   const accountControl = !mounted ? (
     <ActionIcon
       component={Link}
@@ -89,7 +113,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
           {accountAvatar}
         </ActionIcon>
       </Menu.Target>
-      <Menu.Dropdown>
+      <Menu.Dropdown className="account-menu">
         {!session ? (
           <>
             <Menu.Item component={Link} href="/account" leftSection={<LogIn size={16} aria-hidden />}>
@@ -128,12 +152,18 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
               </Group>
             </Menu.Label>
             <Menu.Divider />
-            <Menu.Item component={Link} href="/orders" leftSection={<ClipboardList size={16} aria-hidden />}>
-              {nav.orders}
-            </Menu.Item>
-            <Menu.Item component={Link} href="/account" leftSection={<Settings size={16} aria-hidden />}>
-              {nav.accountSettings}
-            </Menu.Item>
+            {accountEntries.map(({ href, label, Icon, current }) => (
+              <Menu.Item
+                key={href}
+                component={Link}
+                href={href}
+                className="account-menu-item"
+                aria-current={current}
+                leftSection={<Icon size={16} strokeWidth={1.75} aria-hidden />}
+              >
+                {label}
+              </Menu.Item>
+            ))}
             <Menu.Divider />
             <Menu.Item
               onClick={() => void signOut({ scope: 'current' })}
@@ -209,7 +239,19 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
 
       <Box component="main" id="main-content" tabIndex={-1} flex={1}>
         <Container size="lg" py="xl">
-          {children}
+          {session && (pathname === '/account' || pathname === '/orders' || pathname.startsWith('/orders/')) ? (
+            <AccountShell
+              LinkComponent={Link}
+              navLabel={nav.account}
+              identity={accountIdentity}
+              groups={[{
+                key: 'account',
+                items: accountEntries.map(({ href, label, Icon, current }) => ({ href, label, current, icon: <Icon strokeWidth={1.75} /> })),
+              }]}
+            >
+              {children}
+            </AccountShell>
+          ) : children}
         </Container>
       </Box>
 
@@ -222,6 +264,17 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
       />
     </Flex>
   )
+}
+
+/** The signed-in buyer's own pages, in the order the sidebar and the header menu show them. */
+function accountNavEntries(locale: ResellerLocale, pathname: string) {
+  const nav = norenMessages[locale].nav
+  const entries = [
+    { href: '/orders', label: nav.orders, Icon: ClipboardList },
+    { href: '/account', label: nav.accountSettings, Icon: Settings },
+  ]
+  const active = accountNavCurrent(pathname, entries)
+  return entries.map(entry => ({ ...entry, current: active?.href === entry.href ? active.current : undefined }))
 }
 
 export function UnavailableView({

@@ -273,7 +273,7 @@ export function OrderDetailClient({
     : []
 
   return (
-    <Stack gap="lg" maw={760} mx="auto">
+    <Stack gap="lg" maw="54rem">
       <Group justify="space-between" wrap="wrap">
         <Anchor component={Link} href="/orders" size="sm" w="fit-content">
           <Group gap={6}>

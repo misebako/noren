@@ -9,7 +9,7 @@ Edge reseller storefront for **Misebako** running on Cloudflare Workers. Built w
 - **Cart, Dynamic Quotes & Checkout Handoff:** Fixed-price and dynamic quote-form cart items (`/cart`, `/api/price-requests`, `/api/cart/configured`), promo-code preview, and idempotent checkout creation (`/api/checkout`) handing off to the upstream Misebako payment page.
 - **My Orders:** Expand an order to see its items, search by order number or full item ID, and reopen an unpaid checkout. Product names open the catalog; **View** opens item details (`/orders/[id]`) for delivered codes, missing information, cancellation, and refund requests. Older upstream servers without order groups show individual items.
 - While a payment is pending, the list refreshes automatically. A numbered checkout that expires moves from **Awaiting Payment** to **Closed**; expand it to see why it closed. Closed checkouts have no **Pay** action.
-- **Account:** Email OTP login, main-store authentication handoff, device sign-out, and phone binding or rebinding (`/account`).
+- **Account:** Email OTP login, main-store authentication handoff, device sign-out, and phone binding or rebinding (`/account`). Once signed in, **My Orders** and **Settings** share one account navigation: a sidebar on wide screens, a tab strip on phones, and the same list in the avatar menu.
 
 ## Prerequisites
 
