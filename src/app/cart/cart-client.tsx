@@ -43,6 +43,7 @@ import { readCartDraftEmail, saveCartDraftEmail } from '@/shared/cart-draft'
 import { rememberCartCheckout } from '@/shared/cart-checkout'
 import { cartSelection, currentCartQuote, fixedCartRow } from '@/shared/cart-selection'
 import {
+  checkoutPath,
   isConfigurableItem,
   itemDisplayName,
   itemImages,
@@ -276,7 +277,7 @@ export function CartClient({
               const catalogItem = itemMap.get(ci.skuId)
               const imgs = catalogItem ? itemImages(catalogItem) : []
               const href = catalogItem ? productUrl(catalogItem) : `/products/${encodeURIComponent(ci.skuId)}`
-              const replaceHref = `${href}${href.includes('?') ? '&' : '?'}replaceQuote=${encodeURIComponent(ci.priceRequestId)}`
+              const replaceHref = checkoutPath(ci.skuId, { replaceQuote: ci.priceRequestId })
               const expiryStr = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(ci.expiresAt))
 
               return (

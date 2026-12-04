@@ -38,6 +38,14 @@ export function productUrl(item: Pick<ResellerCatalogItem, 'skuId' | 'productId'
   return productPath(item)
 }
 
+/** The product's checkout page, optionally with a starting quantity or a cart quote to replace. */
+export function checkoutPath(skuId: string, options: { qty?: number | string | null; replaceQuote?: string | null } = {}): string {
+  const query = new URLSearchParams()
+  if (options.qty) query.set('qty', String(options.qty))
+  if (options.replaceQuote) query.set('replaceQuote', options.replaceQuote)
+  return `/products/${encodeURIComponent(skuId)}/checkout${query.size ? `?${query}` : ''}`
+}
+
 export function isConfigurableItem(
   item: Pick<ResellerCatalogItem, 'quoteForm' | 'pricingMode' | 'fulfillmentMode'>,
 ): boolean {

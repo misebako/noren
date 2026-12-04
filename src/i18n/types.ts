@@ -120,7 +120,6 @@ export interface NorenMessages {
     dynamicPriceLabel: string
     stalePriceLabel: string
     compareAtSave: string
-    buyNow: string
     viewDetails: string
     emptyCatalog: string
     noSearchMatches: string
@@ -178,8 +177,6 @@ export interface NorenMessages {
     optionalEmailLabel: string
     optionalEmailHint: string
     proceedToCheckout: string
-    checkoutNow: string
-    configureAndQuote: string
     addToCart: string
     addConfiguredToCart: string
     addedToCart: string
@@ -201,11 +198,7 @@ export interface NorenMessages {
     quoteDeclined: string
     quoteExpired: string
     reQuote: string
-    getQuote: string
     cancelQuote: string
-    quoteValidUntil: (time: string) => string
-    quoteValidWithCountdown: (time: string, mins: number, secs: number) => string
-    quoteCountdown: (mins: number, secs: number) => string
     credentialPrivacyNote: string
     backorderBadge: string
     targetAccount: string

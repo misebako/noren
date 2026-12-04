@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { UnavailableView } from '@/components/layout/noren-shell'
 import { ProductDetails } from '@/components/storefront/product-detail'
 import { getRequestCatalog } from '@/server/edge-cache'
 import { getServerLocale, getServerPreferences } from '@/server/request-context'
-import { isAvailableForOrder, itemDisplayName, itemImages, variantsForProduct } from '@/shared/catalog'
+import { checkoutPath, isAvailableForOrder, itemDisplayName, itemImages, variantsForProduct } from '@/shared/catalog'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,16 +59,17 @@ export default async function ProductGroupPage({
     ?? variants.find(v => isAvailableForOrder(v))
     ?? variants[0]!
 
+  // Older links opened checkout in a dialog on the product page; it is its own page now.
+  if (sp.replaceQuote || sp.qty) {
+    redirect(checkoutPath(activeItem.skuId, { qty: sp.qty, replaceQuote: sp.replaceQuote }))
+  }
+
   return (
     <ProductDetails
       variants={variants}
       activeItem={activeItem}
-      catalog={result.catalog}
       locale={prefs.locale}
       initialImageId={sp.image ?? null}
-      initialReferralCode={prefs.initialReferralCode}
-      replacePriceRequestId={sp.replaceQuote ?? null}
-      initialQty={sp.qty ?? null}
     />
   )
 }
