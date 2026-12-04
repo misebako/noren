@@ -10,7 +10,7 @@ A standalone reseller storefront for **Misebako**, running on Cloudflare Workers
 - **Multi-Language & Multi-Currency:** Automatic language support (English, Simplified Chinese, and Traditional Chinese), display currency conversion, and light/dark appearance switching.
 - **Complete Shopping Experience:** Fixed-price and live-quoted items, verification forms, shopping cart, promo codes, affiliate referral links, and seamless checkout handoff.
 - **Buyer Accounts & Order Tracking:** Email verification-code sign-in, phone binding, live payment status updates, expandable order cards, delivered items, and self-service cancellation or refund requests.
-- **Zero-Code Store Management:** Update products, retail prices, store notices, support links, and payment methods directly in Misebako—no redeployment required.
+- **Zero-Code Store Management:** Update products, retail prices, store notices, support links, payment methods, and your own About, Privacy Policy, and FAQ pages directly in Misebako—no redeployment required. You can also choose whether the main store's help articles appear on your storefront.
 
 ## Before You Start
 

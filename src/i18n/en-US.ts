@@ -238,76 +238,26 @@ export const enUSMessages: NorenMessages = {
     contactTitle: 'Need More Help?',
     contactHint: 'Include your order number when contacting support, or open the item in My Orders and copy its item ID.',
     openOrders: 'My Orders',
-    faqs: [
-      {
-        id: 'delivery',
-        topic: 'Orders & Delivery',
-        question: 'Where do I find my redeem codes after payment?',
-        answer: 'Open My Orders and expand the order. Select View beside the delivered item, then Reveal to see its code.',
-      },
-      {
-        id: 'dynamic-direct',
-        topic: 'Orders & Delivery',
-        question: 'How do direct-delivery and live-quoted items work?',
-        answer: 'Select Configure on the product page, enter the requested details, then select Get Quote. Once you have a quote, you can add the item to your cart or check out.',
-      },
-      {
-        id: 'currency',
-        topic: 'Pricing & Currency',
-        question: 'Does switching the display currency change what I pay?',
-        answer: 'Amounts in other currencies are estimates based on live exchange rates. You pay in the base currency.',
-      },
-      {
-        id: 'orders',
-        topic: 'Order Lookup',
-        question: 'I closed my order page. How do I find my orders again?',
-        answer: 'Sign in to My Orders with your checkout email. You can browse your orders without an ID, or search for a specific order by its number.',
-      },
-      {
-        id: 'cart',
-        topic: 'Shopping Cart',
-        question: 'What happens when I check out multiple items in my cart?',
-        answer: 'You pay once for all selected items. Open My Orders to track delivery or request a refund for an individual item.',
-      },
-    ],
+    faqs: shared.storePages.faq.flatMap((group, groupIndex) =>
+      group.items.map((item, itemIndex) => ({
+        id: `default-${groupIndex}-${itemIndex}`,
+        topic: group.title,
+        question: item.question,
+        answer: item.answer,
+      })),
+    ),
   },
   about: {
-    title: 'About Us',
-    subtitle: 'Browse digital goods, view live option availability, and complete your order on our secure payment page.',
-    highlights: [
-      {
-        title: 'Live Inventory & Pricing',
-        body: 'Product details, options, real-time stock, live quotes, and reference exchange rates stay up to date.',
-      },
-      {
-        title: 'Secure Checkout',
-        body: 'Choose a payment method at checkout. After payment, track your items in My Orders.',
-      },
-      {
-        title: 'My Orders',
-        body: 'Sign in with your checkout email to track items, find delivered codes, and provide any requested information.',
-      },
-    ],
+    title: shared.storePages.about.title,
+    subtitle: shared.storePages.about.intro,
+    highlights: shared.storePages.about.sections,
     contactHeading: 'Contact & Support',
     contactBody: 'For help with an order, contact support through the channels below:',
   },
   privacy: {
-    title: 'Privacy Policy',
-    subtitle: 'How information is handled when browsing products, managing your cart, and viewing orders.',
-    sections: [
-      {
-        title: 'Information We Use',
-        body: 'Your email address is processed only when you request a verification code or place an order. Your cart is saved in this browser’s local storage (localStorage). Language, currency, and theme settings are saved in browser cookies.',
-      },
-      {
-        title: 'Payment & Session Security',
-        body: 'Payments are processed on our secure payment page. Your payment card details are never stored here. Order and quote sessions use HttpOnly cookies.',
-      },
-      {
-        title: 'Your Controls',
-        body: 'You can sign out of your order lookup session at any time in My Orders or Settings, or clear cookies in your browser. For questions about an order, contact support.',
-      },
-    ],
+    title: shared.storePages.privacy.title,
+    subtitle: shared.storePages.privacy.intro,
+    sections: shared.storePages.privacy.sections,
     contactHeading: 'Privacy Inquiries',
   },
   footer: {

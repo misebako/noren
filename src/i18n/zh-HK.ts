@@ -238,76 +238,26 @@ export const zhHKMessages: NorenMessages = {
     contactTitle: '需要更多協助？',
     contactHint: '聯絡支援服務時請提供訂單編號。如想查詢某件商品，可在「我的訂單」開啟商品詳情並複製商品編號。',
     openOrders: '我的訂單',
-    faqs: [
-      {
-        id: 'delivery',
-        topic: '訂單與交付',
-        question: '付款後在哪裏查看兌換碼？',
-        answer: '在「我的訂單」展開訂單，開啟已交付商品的詳情。兌換碼在「交付內容」內，選擇「檢視」即可顯示。',
-      },
-      {
-        id: 'dynamic-direct',
-        topic: '訂單與交付',
-        question: '如何購買直接交付或即時報價的商品？',
-        answer: '在商品頁選擇「設定」，填妥所需資料，再選擇「取得報價」。取得報價後即可加入購物車或結帳。',
-      },
-      {
-        id: 'currency',
-        topic: '價格與貨幣',
-        question: '切換顯示貨幣會影響實際付款金額嗎？',
-        answer: '其他貨幣的金額按即時匯率估算。實際付款使用基本貨幣。',
-      },
-      {
-        id: 'orders',
-        topic: '訂單查詢',
-        question: '關閉訂單頁後，如何找回訂單？',
-        answer: '使用結帳時填寫的電郵登入「我的訂單」。毋須編號即可瀏覽訂單，亦可用訂單編號搜尋。',
-      },
-      {
-        id: 'cart',
-        topic: '購物車',
-        question: '購物車內的多件商品如何一併結帳？',
-        answer: '所選商品只需付款一次。你可在「我的訂單」逐項檢視交付內容或申請退款。',
-      },
-    ],
+    faqs: shared.storePages.faq.flatMap((group, groupIndex) =>
+      group.items.map((item, itemIndex) => ({
+        id: `default-${groupIndex}-${itemIndex}`,
+        topic: group.title,
+        question: item.question,
+        answer: item.answer,
+      })),
+    ),
   },
   about: {
-    title: '關於我們',
-    subtitle: '瀏覽數碼商品、即時查看存貨規格，並透過安全付款頁面快速完成結帳。',
-    highlights: [
-      {
-        title: '即時存貨與價格',
-        body: '商品詳情、規格、存貨、即時報價及參考匯率會保持最新。',
-      },
-      {
-        title: '安全結帳',
-        body: '結帳時選擇付款方式。付款後，可在「我的訂單」查看每件商品的進度。',
-      },
-      {
-        title: '我的訂單',
-        body: '使用結帳時填寫的電郵登入，查看商品進度、領取兌換碼或補充所需資料。',
-      },
-    ],
+    title: shared.storePages.about.title,
+    subtitle: shared.storePages.about.intro,
+    highlights: shared.storePages.about.sections,
     contactHeading: '聯絡與支援',
     contactBody: '如需訂單支援或售後查詢，請透過以下方式聯絡支援服務：',
   },
   privacy: {
-    title: '私隱政策',
-    subtitle: '說明我們在提供商品瀏覽、購物車及訂單查詢服務時如何處理你的資料。',
-    sections: [
-      {
-        title: '我們使用的資料',
-        body: '只有在你索取驗證碼或落單時，才會處理你的電郵地址。購物車儲存在此瀏覽器的本機儲存空間（localStorage），語言、貨幣及主題設定則儲存在瀏覽器 Cookie 中。',
-      },
-      {
-        title: '付款與工作階段安全',
-        body: '付款在安全的付款頁面處理，不會儲存你的付款卡資料。訂單和報價工作階段使用 HttpOnly Cookie。',
-      },
-      {
-        title: '你可以怎樣管理資料',
-        body: '你可隨時在「我的訂單」或「設定」登出目前查單工作階段，或清除瀏覽器 Cookie；如需協助處理過往訂單資料，請聯絡支援服務。',
-      },
-    ],
+    title: shared.storePages.privacy.title,
+    subtitle: shared.storePages.privacy.intro,
+    sections: shared.storePages.privacy.sections,
     contactHeading: '私隱查詢與聯絡',
   },
   footer: {
