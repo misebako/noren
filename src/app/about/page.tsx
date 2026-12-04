@@ -38,7 +38,7 @@ export default async function AboutPage({
 
   return (
     <InfoArticleLayout
-      title={custom?.title ?? (store ? `${t.title} · ${store.name}` : t.title)}
+      title={custom?.title ?? (store ? `${t.title} - ${store.name}` : t.title)}
       titleLang={custom?.title ? custom.locale : undefined}
       intro={custom?.intro ?? t.subtitle}
       introLang={custom?.intro ? custom.locale : undefined}
