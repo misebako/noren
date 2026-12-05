@@ -31,7 +31,8 @@ export default async function OrderDetailPage({
 
   const locale = await getServerLocale(sp.locale)
   const [catalogRes, buyerToken] = await Promise.all([getRequestCatalog(locale), readBuyerToken()])
-  const store = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const rawStore = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const store = rawStore ? { id: rawStore.id, botCheck: rawStore.botCheck } : null
 
   let detail: ResellerOrderDetailResponse | null = null
   if (buyerToken && !sp.grant) {

@@ -34,7 +34,7 @@ import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } f
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
-import { localizedNorenError, norenMessages } from '@/i18n'
+import { useLocalizedNorenError, useNorenMessages } from '@/i18n/context'
 import { orderRef } from '@/shared/order-history'
 import { rememberRecentOrders } from '@/shared/recent-orders'
 
@@ -46,14 +46,16 @@ export function OrderDetailClient({
   initialGrant,
 }: {
   locale: ResellerLocale
-  store: ResellerPublicInfo | null
+  store: Pick<ResellerPublicInfo, 'id' | 'botCheck'> | null
   orderId: string
   detail: ResellerOrderDetailResponse | null
   initialGrant: string | null
 }) {
   const router = useRouter()
-  const t = norenMessages[locale].orders
-  const prodT = norenMessages[locale].product
+  const msgs = useNorenMessages()
+  const formatError = useLocalizedNorenError()
+  const t = msgs.orders
+  const prodT = msgs.product
 
   const { exchanging, exchangeError } = useGrantExchange({
     initialGrant,
@@ -113,10 +115,47 @@ export function OrderDetailClient({
 
   useEffect(() => {
     if (!shouldPoll) return
-    const timer = setInterval(() => {
-      void refreshOrder()
-    }, 3000)
-    return () => clearInterval(timer)
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let attempt = 0
+    const nextDelayMs = () => {
+      if (attempt < 4) return 3000
+      if (attempt < 10) return 5000
+      if (attempt < 18) return 8000
+      return 12000
+    }
+    const schedule = () => {
+      if (!active || (typeof document !== 'undefined' && document.hidden)) return
+      timer = setTimeout(() => {
+        void (async () => {
+          attempt += 1
+          await refreshOrder()
+          schedule()
+        })()
+      }, nextDelayMs())
+    }
+    const onVisibility = () => {
+      if (!active) return
+      if (document.hidden) {
+        if (timer) { clearTimeout(timer); timer = null }
+      } else {
+        attempt = 0
+        if (timer) { clearTimeout(timer); timer = null }
+        void refreshOrder().then(() => schedule())
+      }
+    }
+
+    schedule()
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility)
+    }
+    return () => {
+      active = false
+      if (timer) clearTimeout(timer)
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility)
+      }
+    }
   }, [shouldPoll, refreshOrder])
 
   async function handleSubmitCredential(event: FormEvent) {
@@ -136,7 +175,7 @@ export function OrderDetailClient({
       })
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }
       if (!res.ok || !payload.order) {
-        setActionError(localizedNorenError(locale, payload.code, t.actionError))
+        setActionError(formatError(payload.code, t.actionError))
         return
       }
       setCredentialValue('')
@@ -144,7 +183,7 @@ export function OrderDetailClient({
       setCredentialSuccess(t.needsInputSuccess)
       setDetailState(prev => (prev ? { ...prev, order: payload.order! } : prev))
     } catch {
-      setActionError(localizedNorenError(locale, 'upstream_unreachable', t.actionError))
+      setActionError(formatError('upstream_unreachable', t.actionError))
     } finally {
       setCredentialBusy(false)
     }
@@ -161,7 +200,7 @@ export function OrderDetailClient({
       })
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }
       if (!res.ok || !payload.order) {
-        setActionError(localizedNorenError(locale, payload.code, t.actionError))
+        setActionError(formatError(payload.code, t.actionError))
         // The window closed while the page was open: reload so the refund action gives way to the closed notice.
         if (payload.code === 'refund_window_expired') {
           setConfirmAction(null)
@@ -173,7 +212,7 @@ export function OrderDetailClient({
       setDetailState(prev => (prev ? { ...prev, order: payload.order! } : prev))
       await refreshOrder()
     } catch {
-      setActionError(localizedNorenError(locale, 'upstream_unreachable', t.actionError))
+      setActionError(formatError('upstream_unreachable', t.actionError))
     } finally {
       setActionBusy(false)
     }
@@ -289,8 +328,8 @@ export function OrderDetailClient({
         <Stack gap="md">
           {shouldPoll && !order.needsInput && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
-              {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? norenMessages[locale].errors.refund_code_pending
-                : openOrder && order.external ? norenMessages[locale].errors.supplier_processing : t.pollingLiveLabel}
+              {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? msgs.errors.refund_code_pending
+                : openOrder && order.external ? msgs.errors.supplier_processing : t.pollingLiveLabel}
             </Alert>
           )}
 
@@ -388,12 +427,12 @@ export function OrderDetailClient({
 
               {refundClosed && !actionError && (
                 <Alert color="gray" variant="light" mt="xs">
-                  {norenMessages[locale].errors.refund_window_expired}
+                  {msgs.errors.refund_window_expired}
                 </Alert>
               )}
               {order.refundState === 'DECLINED' && (
                 <Alert color="gray" variant="light" mt="xs">
-                  {order.reason === 'REFUND_CODE_CONSUMED' ? norenMessages[locale].errors.refund_code_consumed : t.refundDeclinedNotice}
+                  {order.reason === 'REFUND_CODE_CONSUMED' ? msgs.errors.refund_code_consumed : t.refundDeclinedNotice}
                 </Alert>
               )}
               <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={refreshOrder} />
@@ -410,7 +449,7 @@ export function OrderDetailClient({
                   </Alert>
                 ) : (
                   <Alert color="gray" variant="light" mt="xs">
-                    {t.reasonLabels[order.reason] ?? localizedNorenError(locale, order.reason.toLowerCase(), t.unknownReason)}
+                    {t.reasonLabels[order.reason] ?? formatError(order.reason.toLowerCase(), t.unknownReason)}
                   </Alert>
                 )
               )}
@@ -421,7 +460,7 @@ export function OrderDetailClient({
                     <OrderActionConfirm
                       warning={confirmAction === 'cancel' ? t.cancelOrderWarning : t.requestRefundWarning}
                       confirmLabel={confirmAction === 'cancel' ? t.cancelOrderConfirm : t.requestRefundConfirm}
-                      keepLabel={norenMessages[locale].region.back}
+                      keepLabel={msgs.region.back}
                       submittingLabel={t.submittingLabel}
                       busy={actionBusy}
                       onConfirm={handleConfirmOrderAction}

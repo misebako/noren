@@ -1,11 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Modal } from '@mantine/core'
 import type { ResellerAuthLogoutResponse, ResellerBuyerProfileResponse, ResellerLocale } from '@misebako/sdk/schemas'
 import { StaySignedInPrompt } from '@/components/orders/stay-signed-in-prompt'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages } from '@/i18n/context'
 
 const AUTH_CHANNEL_NAME = 'noren:auth'
 const AUTH_STORAGE_KEY = 'noren:auth-sync'
@@ -40,11 +40,21 @@ export interface BuyerContextValue {
 
 const BuyerContext = createContext<BuyerContextValue | null>(null)
 
-export function BuyerProvider({ locale, children }: { locale: ResellerLocale; children: ReactNode }) {
+export function BuyerProvider({
+  locale,
+  hasBuyerSession = true,
+  children,
+}: {
+  locale: ResellerLocale
+  hasBuyerSession?: boolean
+  children: ReactNode
+}) {
   const router = useRouter()
+  const msgs = useNorenMessages()
   const [session, setSession] = useState<ResellerBuyerProfileResponse | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(hasBuyerSession)
   const [stayPromptOpen, setStayPromptOpen] = useState(false)
+  const fetchedForHintRef = useRef(false)
 
   const refresh = useCallback(async (): Promise<boolean> => {
     try {
@@ -60,7 +70,9 @@ export function BuyerProvider({ locale, children }: { locale: ResellerLocale; ch
         authenticated?: boolean
         session?: ResellerBuyerProfileResponse | null
       } | null
-      setSession(payload?.authenticated && payload.session ? payload.session : null)
+      const nextSession = payload?.authenticated && payload.session ? payload.session : null
+      fetchedForHintRef.current = Boolean(nextSession)
+      setSession(nextSession)
       return true
     } catch {
       return false
@@ -88,8 +100,15 @@ export function BuyerProvider({ locale, children }: { locale: ResellerLocale; ch
   }, [])
 
   useEffect(() => {
+    if (!hasBuyerSession) {
+      fetchedForHintRef.current = false
+      setLoading(false)
+      return
+    }
+    if (fetchedForHintRef.current) return
+    fetchedForHintRef.current = true
     void refresh()
-  }, [refresh])
+  }, [hasBuyerSession, refresh])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -154,6 +173,7 @@ export function BuyerProvider({ locale, children }: { locale: ResellerLocale; ch
         return { ok: false, code: payload?.code }
       }
       if (payload.signedOut) {
+        fetchedForHintRef.current = false
         setSession(null)
         broadcastAuth('signout')
         router.refresh()
@@ -181,11 +201,11 @@ export function BuyerProvider({ locale, children }: { locale: ResellerLocale; ch
       <Modal
         opened={stayPromptOpen}
         onClose={() => setStayPromptOpen(false)}
-        title={norenMessages[locale].account.staySignedIn.title}
+        title={msgs.account.staySignedIn.title}
         centered
         size="sm"
         radius="md"
-        closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
+        closeButtonProps={{ 'aria-label': msgs.nav.close }}
       >
         {stayPromptOpen && (
           <StaySignedInPrompt

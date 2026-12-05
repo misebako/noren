@@ -4,11 +4,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Alert, Badge, Button, Divider, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core'
-import { sharedBuyerMessages } from '@misebako/i18n/all'
 import { compactQuoteFieldAnswers, stripCredentialAnswers, validateQuoteFieldAnswers } from '@misebako/sdk/quote-form'
 import type {
   ResellerCatalogItem,
-  ResellerCatalogResponse,
   ResellerCheckoutLineInput,
   ResellerLocale,
   ResellerPriceRequestStatusResponse,
@@ -23,7 +21,8 @@ import {
   PriceHold,
 } from '@misebako/ui/checkout-page'
 import { DeliveryNote } from '@misebako/ui/delivery-note'
-import { useOfferClock } from '@misebako/ui/offer-price'
+import { useMisebakoMessages } from '@misebako/ui/messages'
+import { useExpiryClock } from '@misebako/ui/offer-price'
 import { ProductCover } from '@misebako/ui/product-gallery'
 import { QuoteFormFields } from '@misebako/ui/quote-fields'
 import { ArrowRight } from 'lucide-react'
@@ -32,7 +31,7 @@ import { NorenCheckoutAmounts, OfferPriceText } from '@/components/checkout/chec
 import { usePromoPreview } from '@/components/checkout/use-promo-preview'
 import { useDisplayPrices } from '@/components/layout/display-currency'
 import { useBuyer } from '@/components/orders/buyer-provider'
-import { localizedNorenError, norenMessages } from '@/i18n'
+import { useLocalizedNorenError, useNorenMessages } from '@/i18n/context'
 import {
   deliveryKind,
   isAvailableForOrder,
@@ -62,14 +61,14 @@ function fieldForDecline(code: string | null, fields: readonly { key: string; ty
  */
 export function ProductCheckout({
   item,
-  catalog,
+  affiliateEnabled,
   locale,
   initialQuantity,
   initialReferralCode = null,
   replacePriceRequestId = null,
 }: {
   item: ResellerCatalogItem
-  catalog: ResellerCatalogResponse
+  affiliateEnabled: boolean
   locale: ResellerLocale
   initialQuantity: number
   initialReferralCode?: string | null
@@ -79,12 +78,17 @@ export function ProductCheckout({
   const { addConfigured } = useCart()
   const { baseCurrency, currency } = useDisplayPrices()
   const { session: buyerSession } = useBuyer()
-  const nowMs = useOfferClock()
-  const flow = sharedBuyerMessages[locale].checkoutFlow
-  const prodT = norenMessages[locale].product
-  const cartT = norenMessages[locale].cart
-  const errT = norenMessages[locale].errors
-  const navT = norenMessages[locale].nav
+  const msgs = useNorenMessages()
+  const formatError = useLocalizedNorenError()
+  const flow = useMisebakoMessages().checkoutFlow
+  const prodT = msgs.product
+  const cartT = msgs.cart
+  const errT = msgs.errors
+  const navT = msgs.nav
+
+  const [quote, setQuote] = useState<ResellerQuotedSnapshot | null>(null)
+  const deadlines = useMemo(() => [item.priceUntil, quote?.expiresAt], [item.priceUntil, quote?.expiresAt])
+  const nowMs = useExpiryClock(undefined, deadlines)
 
   const configurable = isConfigurableItem(item)
   const stale = item.priceUnavailable || (nowMs !== null && isOfferStale(item, nowMs))
@@ -92,7 +96,6 @@ export function ProductCheckout({
   const maxQty = Math.max(1, quantityLimit(item))
   const title = itemDisplayName(item)
   const productHref = productUrl(item)
-  const affiliateEnabled = catalog.store.affiliateEnabled
 
   const [qty, setQty] = useState<number | string>(() => Math.min(initialQuantity, maxQty))
   const [email, setEmail] = useState('')
@@ -105,7 +108,6 @@ export function ProductCheckout({
   const hasCredentials = fields.some(field => field.type === 'credential')
   const [inputs, setInputs] = useState<Record<string, string>>({})
   const [phase, setPhase] = useState<QuotePhase>('form')
-  const [quote, setQuote] = useState<ResellerQuotedSnapshot | null>(null)
   const [declineCode, setDeclineCode] = useState<string | null>(null)
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollGenRef = useRef(0)
@@ -178,7 +180,7 @@ export function ProductCheckout({
     setError(null)
     setDeclineCode(null)
     if (!validateQuoteFieldAnswers(fields, inputs)) {
-      setError(localizedNorenError(locale, 'invalid_quote_inputs', prodT.quoteError))
+      setError(formatError('invalid_quote_inputs', prodT.quoteError))
       return
     }
     const gen = ++pollGenRef.current
@@ -192,7 +194,7 @@ export function ProductCheckout({
       const created = await createRes.json().catch(() => ({})) as { id?: string; expiresAt?: string; code?: string }
       if (pollGenRef.current !== gen) return
       if (!createRes.ok || !created.id) {
-        setError(localizedNorenError(locale, created.code, prodT.quoteError))
+        setError(formatError(created.code, prodT.quoteError))
         setPhase('form')
         return
       }
@@ -212,7 +214,7 @@ export function ProductCheckout({
             return
           }
           if (!statusRes.ok || !status) {
-            setError(localizedNorenError(locale, status?.code, prodT.quoteError))
+            setError(formatError(status?.code, prodT.quoteError))
             setPhase('form')
             return
           }
@@ -225,7 +227,7 @@ export function ProductCheckout({
             const code = status.code ?? null
             setDeclineCode(code)
             if (code === 'invalid_quote_inputs') {
-              setError(localizedNorenError(locale, code, prodT.quoteError))
+              setError(formatError(code, prodT.quoteError))
               setPhase('form')
             } else {
               setPhase(fieldForDecline(code, fields) !== undefined ? 'form' : code === 'quote_expired' ? 'expired' : 'declined')
@@ -237,14 +239,14 @@ export function ProductCheckout({
         } catch {
           if (pollGenRef.current !== gen) return
           if (Number.isFinite(expiresAt)) { pollTimerRef.current = setTimeout(poll, 3000); return }
-          setError(localizedNorenError(locale, 'upstream_unreachable', prodT.quoteError))
+          setError(formatError('upstream_unreachable', prodT.quoteError))
           setPhase('form')
         }
       }
       pollTimerRef.current = setTimeout(poll, 600)
     } catch {
       if (pollGenRef.current !== gen) return
-      setError(localizedNorenError(locale, 'upstream_unreachable', prodT.quoteError))
+      setError(formatError('upstream_unreachable', prodT.quoteError))
       setPhase('form')
     }
   }
@@ -268,7 +270,7 @@ export function ProductCheckout({
       })
       const payload = await res.json().catch(() => ({})) as { checkoutUrl?: string; code?: string }
       if (!res.ok || !payload.checkoutUrl) {
-        setError(localizedNorenError(locale, payload.code, prodT.checkoutError))
+        setError(formatError(payload.code, prodT.checkoutError))
         setBusy(null)
         return
       }
@@ -287,7 +289,7 @@ export function ProductCheckout({
     setError(null)
     const result = await addConfigured(quote.priceRequestId, replacePriceRequestId ?? undefined)
     if (!result.ok) {
-      setError(localizedNorenError(locale, result.code, cartT.addConfiguredError))
+      setError(formatError(result.code, cartT.addConfiguredError))
       setBusy(null)
       return
     }
@@ -308,7 +310,7 @@ export function ProductCheckout({
         label={cartT.promoCodeLabel}
         value={promoCodeInput}
         disabled={Boolean(busy)}
-        error={promoHasError ? localizedNorenError(locale, promoPreview.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}
+        error={promoHasError ? formatError(promoPreview.errorCode, formatError('promo_unavailable', prodT.checkoutError)) : undefined}
         checking={promoPreview.loading}
         checkingLabel={cartT.checkingPromo}
         verified={promoVerified}
@@ -323,7 +325,7 @@ export function ProductCheckout({
         type="email"
         label={prodT.optionalEmailLabel}
         description={prodT.optionalEmailHint}
-        placeholder={norenMessages[locale].orders.emailPlaceholder}
+        placeholder={msgs.orders.emailPlaceholder}
         value={email}
         onChange={event => {
           emailTouchedRef.current = true
@@ -368,7 +370,7 @@ export function ProductCheckout({
       return (
         <Stack gap="md">
           <Alert color={phase === 'declined' ? 'red' : 'orange'} variant="light" role="alert">
-            {phase === 'declined' ? localizedNorenError(locale, declineCode, prodT.quoteDeclined) : prodT.quoteExpired}
+            {phase === 'declined' ? formatError(declineCode, prodT.quoteDeclined) : prodT.quoteExpired}
           </Alert>
           <CheckoutActions>
             {blockedQuote
@@ -405,7 +407,7 @@ export function ProductCheckout({
               />
               {field.key === errorField && (
                 <Text id={fieldErrorId} size="sm" c="red" role="alert">
-                  {localizedNorenError(locale, declineCode, errT.invalid_quote_field)}
+                  {formatError(declineCode, errT.invalid_quote_field)}
                 </Text>
               )}
             </div>
@@ -486,7 +488,7 @@ export function ProductCheckout({
             </Stack>
           )}
           <NorenCheckoutAmounts total={quoteTotal} currency={quote.currency} reviewed discount={discount} />
-          {nowMs !== null && <PriceHold expiresAt={quote.expiresAt} now={nowMs} />}
+          <PriceHold expiresAt={quote.expiresAt} />
         </Stack>
       ) : !configurable && fixedTotal !== null ? (
         <Stack gap="sm">

@@ -70,7 +70,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await client.createCheckout(payload.data, idempotencyKey, quoteSession)
+    const result = await client.createCheckout(payload.data, idempotencyKey, quoteSession, { skipInputValidation: true })
     return Response.json(result)
   } catch (err) {
     return jsonUpstreamError(err, 'checkout_failed')

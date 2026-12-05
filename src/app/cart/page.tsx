@@ -25,9 +25,31 @@ export default async function CartPage({
     return <UnavailableView locale={prefs.locale} reason={result.reason} />
   }
 
+  const cartCatalog = {
+    store: {
+      ...result.catalog.store,
+      notice: null,
+      supportEmail: null,
+      socialLinks: {},
+      hero: null,
+      iconUrl: null,
+      aboutPage: null,
+      privacyPage: null,
+      faq: null,
+      displayRates: [],
+    },
+    categories: [],
+    items: result.catalog.items.map(item => ({
+      ...item,
+      description: '',
+      details: null,
+      images: item.images.slice(0, 1),
+    })),
+  }
+
   return (
     <CartClient
-      catalog={result.catalog}
+      catalog={cartCatalog}
       locale={prefs.locale}
       initialReferralCode={prefs.initialReferralCode}
     />

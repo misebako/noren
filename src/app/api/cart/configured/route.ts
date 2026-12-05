@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await client.editConfiguredCart(parsed.data, quoteSession)
+    const result = await client.editConfiguredCart(parsed.data, quoteSession, { skipInputValidation: true })
     return Response.json(result)
   } catch (err) {
     return jsonUpstreamError(err)

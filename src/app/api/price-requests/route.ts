@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
   const { token, setCookieHeader } = getOrCreateQuoteSession(request)
   try {
-    const result = await client.createPriceRequest(parsed.data, token)
+    const result = await client.createPriceRequest(parsed.data, token, { skipInputValidation: true })
     const headers = new Headers()
     if (setCookieHeader) headers.set('Set-Cookie', setCookieHeader)
     return Response.json(result, { status: 202, headers })

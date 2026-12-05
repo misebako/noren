@@ -36,7 +36,7 @@ import {
 } from '@misebako/ui/store-chrome'
 import { CartLink } from '@/components/checkout/cart-provider'
 import { useBuyer } from '@/components/orders/buyer-provider'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages, type NorenMessages } from '@/i18n/context'
 import { activeSocialLinks } from '@/shared/catalog'
 import { AppearanceMenu } from './appearance-menu'
 import { RegionMenu } from './display-currency'
@@ -56,9 +56,10 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   const pathname = usePathname()
   const mounted = useMounted()
   const { session, signOut } = useBuyer()
-  const nav = norenMessages[locale].nav
-  const footer = norenMessages[locale].footer
-  const ordT = norenMessages[locale].orders
+  const msgs = useNorenMessages()
+  const nav = msgs.nav
+  const footer = msgs.footer
+  const ordT = msgs.orders
   const storeName = store?.name ?? nav.defaultStoreName
 
   const accountName = session ? personName({ email: session.email, name: session.profile?.customName ?? null }, 'self') : null
@@ -78,7 +79,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
   )
 
   // One list for the header menu and the account sidebar, so both name and mark the same pages.
-  const accountEntries = accountNavEntries(locale, pathname)
+  const accountEntries = accountNavEntries(nav, pathname)
   const accountIdentity = session ? (
     <Group gap="sm" wrap="nowrap">
       {session.profile ? (
@@ -199,7 +200,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
       <SkipLink href="#main-content">{nav.skip}</SkipLink>
 
       {store?.notice && pathname !== '/account' && !pathname.startsWith('/orders') && (
-        <StoreNotice label={norenMessages[locale].storefront.announcementLabel}>{store.notice}</StoreNotice>
+        <StoreNotice label={msgs.storefront.announcementLabel}>{store.notice}</StoreNotice>
       )}
 
       <StoreHeader
@@ -251,8 +252,7 @@ export function NorenAppShell({ locale, store, children }: NorenAppShellProps) {
 }
 
 /** The signed-in buyer's own pages, in the order the sidebar and the header menu show them. */
-function accountNavEntries(locale: ResellerLocale, pathname: string) {
-  const nav = norenMessages[locale].nav
+function accountNavEntries(nav: NorenMessages['nav'], pathname: string) {
   const entries = [
     { href: '/orders', label: nav.orders, Icon: ClipboardList },
     { href: '/account', label: nav.accountSettings, Icon: Settings },
@@ -262,13 +262,13 @@ function accountNavEntries(locale: ResellerLocale, pathname: string) {
 }
 
 export function UnavailableView({
-  locale,
   reason,
 }: {
-  locale: ResellerLocale
+  locale?: ResellerLocale
   reason: 'suspended' | 'disabled' | 'unconfigured' | 'error'
 }) {
-  const t = norenMessages[locale].unavailable
+  const msgs = useNorenMessages()
+  const t = msgs.unavailable
   const title =
     reason === 'suspended'
       ? t.suspendedTitle
@@ -305,7 +305,7 @@ export function UnavailableView({
         <EmptyState.Actions>
           {reason === 'suspended' ? (
             <Button component={Link} href="/orders" variant="light">
-              {norenMessages[locale].account.openOrders}
+              {msgs.account.openOrders}
             </Button>
           ) : (
             <Button

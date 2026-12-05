@@ -14,10 +14,11 @@ import {
   EmptyStatePanel,
   FeaturedSection,
 } from '@misebako/ui/catalog'
+import { useExpiryClock } from '@misebako/ui/offer-price'
 import { useDisplayPrices } from '@/components/layout/display-currency'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages } from '@/i18n/context'
 import { isAvailableForOrder, isOfferStale, representatives } from '@/shared/catalog'
-import { ProductCards, useCatalogClock } from './product-card'
+import { ProductCards } from './product-card'
 
 export type ProductSort = 'featured' | 'price_asc' | 'price_desc'
 
@@ -28,8 +29,9 @@ export function HomeProducts({
   catalog: ResellerCatalogResponse
   locale: ResellerLocale
 }) {
-  const t = norenMessages[locale].storefront
-  const regionT = norenMessages[locale].region
+  const msgs = useNorenMessages()
+  const t = msgs.storefront
+  const regionT = msgs.region
   const { currency, baseCurrency, missingRate } = useDisplayPrices()
   const featured = useMemo(() => {
     const flagged = catalog.items.filter(item => item.featured)
@@ -82,15 +84,21 @@ export function ProductDirectory({
   initialInStock?: boolean
 }) {
   const router = useRouter()
-  const t = norenMessages[locale].storefront
-  const regionT = norenMessages[locale].region
+  const msgs = useNorenMessages()
+  const t = msgs.storefront
+  const regionT = msgs.region
   const { currency, baseCurrency, missingRate } = useDisplayPrices()
-  const nowMs = useCatalogClock()
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory)
   const [search, setSearch] = useState(initialQuery)
   const [sortBy, setSortBy] = useState<ProductSort>(initialSort)
   const [inStockOnly, setInStockOnly] = useState(initialInStock)
+
+  const expiryDeadlines = useMemo(
+    () => (inStockOnly ? catalog.items.map(item => item.priceUntil) : []),
+    [inStockOnly, catalog.items],
+  )
+  const nowMs = useExpiryClock(undefined, expiryDeadlines)
 
   useEffect(() => {
     setSelectedCategory(initialCategory)
@@ -192,7 +200,7 @@ export function ProductDirectory({
       )}
     >
       <CatalogHeader
-        title={activeCategoryName ?? norenMessages[locale].nav.products}
+        title={activeCategoryName ?? msgs.nav.products}
         resultText={t.resultCount(filteredItems.length.toLocaleString(locale))}
         controls={
           <>

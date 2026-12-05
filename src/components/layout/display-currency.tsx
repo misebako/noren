@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
-import { sharedBuyerMessages } from '@misebako/i18n/all'
 import type { ResellerDisplayRate, ResellerLocale } from '@misebako/sdk/schemas'
 import {
   DisplayCurrencyProvider,
@@ -12,9 +11,8 @@ import {
   type DisplayCurrencyRate,
   type FormattedDisplayPrice,
 } from '@misebako/ui/display-currency'
-import { MisebakoMessagesProvider } from '@misebako/ui/messages'
 import { RegionMenu as SharedRegionMenu } from '@misebako/ui/region-menu'
-import { localeLabels, supportedLocales } from '@/i18n'
+import { localeLabels, supportedLocales } from '@/i18n/locale'
 import { CURRENCY_COOKIE_NAME, LOCALE_COOKIE_NAME } from '@/shared/cookie-names'
 
 export { RegionMark } from '@misebako/ui/region-menu'
@@ -78,20 +76,18 @@ export function DisplayPricesProvider({
   }, [router])
 
   return (
-    <MisebakoMessagesProvider messages={sharedBuyerMessages[locale]}>
-      <DisplayLocaleContext.Provider value={locale}>
-        <DisplayCurrencyProvider
-          baseCurrency={baseCurrency}
-          initialCurrency={normalizedInitial}
-          currencies={menuCurrencies}
-          rates={rates}
-          renderedAt={renderedAt}
-          onSelectCurrency={handleSelectCurrency}
-        >
-          {children}
-        </DisplayCurrencyProvider>
-      </DisplayLocaleContext.Provider>
-    </MisebakoMessagesProvider>
+    <DisplayLocaleContext.Provider value={locale}>
+      <DisplayCurrencyProvider
+        baseCurrency={baseCurrency}
+        initialCurrency={normalizedInitial}
+        currencies={menuCurrencies}
+        rates={rates}
+        renderedAt={renderedAt}
+        onSelectCurrency={handleSelectCurrency}
+      >
+        {children}
+      </DisplayCurrencyProvider>
+    </DisplayLocaleContext.Provider>
   )
 }
 

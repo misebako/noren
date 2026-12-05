@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
 import type { ResellerLocale } from '@misebako/sdk/schemas'
 import { resolveRequestLocale } from '@/i18n/locale'
@@ -23,9 +24,11 @@ function normalizeCurrency(raw?: string | null): string | null {
   return /^[A-Z]{3}$/.test(upper) ? upper : null
 }
 
+const readCookiesAndHeaders = cache(() => Promise.all([cookies(), headers()]))
+
 /** Read SSR locale, display currency, referral, and quote session cookies once per request. */
-export async function getServerPreferences(queryLocale?: string | null): Promise<ServerPreferences> {
-  const [cookieStore, headerList] = await Promise.all([cookies(), headers()])
+export const getServerPreferences = cache(async (queryLocale?: string | null): Promise<ServerPreferences> => {
+  const [cookieStore, headerList] = await readCookiesAndHeaders()
   const locale = resolveRequestLocale({
     queryLocale,
     cookieLocale: cookieStore.get(LOCALE_COOKIE_NAME)?.value,
@@ -43,7 +46,7 @@ export async function getServerPreferences(queryLocale?: string | null): Promise
     initialReferralCode: normalizeReferralCode(cookieStore.get(REFERRAL_COOKIE_NAME)?.value),
     quoteSessionToken,
   }
-}
+})
 
 /** Resolve the preferred UI/catalog locale from cookies and Accept-Language. */
 export async function getServerLocale(queryLocale?: string | null): Promise<ResellerLocale> {

@@ -1,11 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActionIcon, Badge, Group, Indicator, Text } from '@mantine/core'
 import type { ResellerLocale, ResellerQuotedSnapshot } from '@misebako/sdk/schemas'
 import { ShoppingCart } from 'lucide-react'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages } from '@/i18n/context'
 import {
   CART_MAX_ITEMS,
   CART_MAX_QTY,
@@ -50,11 +50,20 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null)
 
-export function CartProvider({ initialCart = [], children }: { initialCart?: CartLine[]; children: ReactNode }) {
+export function CartProvider({
+  initialCart = [],
+  hasQuoteSession = true,
+  children,
+}: {
+  initialCart?: CartLine[]
+  hasQuoteSession?: boolean
+  children: ReactNode
+}) {
   const [store] = useState(() => new CartEventStore(new LocalStorageCartAdapter(), initialCart))
   const [lines, setLines] = useState<CartLine[]>(() => store.getLines())
   const [configuredItems, setConfiguredItems] = useState<ResellerQuotedSnapshot[]>([])
   const [hydrated, setHydrated] = useState(false)
+  const hasQuoteSessionRef = useRef(hasQuoteSession)
 
   const refreshConfigured = useCallback(async () => {
     try {
@@ -62,12 +71,20 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
       if (!res.ok) return
       const payload = await readConfiguredCartResponse(res)
       if (payload?.items) {
+        hasQuoteSessionRef.current = hasQuoteSessionRef.current || payload.items.length > 0
         setConfiguredItems(payload.items)
       }
     } catch {
       // Non-fatal network error
     }
   }, [])
+
+  useEffect(() => {
+    if (hasQuoteSession && !hasQuoteSessionRef.current) {
+      hasQuoteSessionRef.current = true
+      void refreshConfigured()
+    }
+  }, [hasQuoteSession, refreshConfigured])
 
   useEffect(() => {
     const unsubscribe = store.on('cart:changed', ({ lines: nextLines }) => {
@@ -79,7 +96,9 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     if (promoParam) {
       savePromo(promoParam)
     }
-    void refreshConfigured()
+    if (hasQuoteSessionRef.current) {
+      void refreshConfigured()
+    }
 
     const onStorage = (event: StorageEvent) => {
       if (event.key === CART_STORAGE_KEY || event.key === null) {
@@ -88,7 +107,9 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
     }
     const onFocus = () => {
       store.syncFromStorage()
-      void refreshConfigured()
+      if (hasQuoteSessionRef.current && (typeof document === 'undefined' || !document.hidden)) {
+        void refreshConfigured()
+      }
     }
     window.addEventListener('storage', onStorage)
     window.addEventListener('focus', onFocus)
@@ -135,6 +156,7 @@ export function CartProvider({ initialCart = [], children }: { initialCart?: Car
         return { ok: false, code: payload?.code }
       }
       if (payload?.items) {
+        hasQuoteSessionRef.current = true
         setConfiguredItems(payload.items)
       }
       return { ok: true }
@@ -228,9 +250,9 @@ export function useCart(): CartContextValue {
   return ctx
 }
 
-export function CartLink({ locale, active = false }: { locale: ResellerLocale; active?: boolean }) {
+export function CartLink({ active = false }: { locale?: ResellerLocale; active?: boolean }) {
   const { totalCount } = useCart()
-  const label = norenMessages[locale].nav.cart
+  const label = useNorenMessages().nav.cart
   return (
     <Indicator
       label={totalCount}
@@ -255,17 +277,18 @@ export function CartLink({ locale, active = false }: { locale: ResellerLocale; a
   )
 }
 
-export function CartItemBadge({ locale, skuId }: { locale: ResellerLocale; skuId: string }) {
+export function CartItemBadge({ skuId }: { locale?: ResellerLocale; skuId: string }) {
   const { countFor } = useCart()
+  const msgs = useNorenMessages()
   const count = countFor(skuId)
   if (count <= 0) return null
   return (
     <Group gap={6}>
       <Badge variant="light" size="sm">
-        {norenMessages[locale].product.inCart(count)}
+        {msgs.product.inCart(count)}
       </Badge>
       <Text component={Link} href="/cart" size="xs" td="underline">
-        {norenMessages[locale].cart.viewCart}
+        {msgs.cart.viewCart}
       </Text>
     </Group>
   )

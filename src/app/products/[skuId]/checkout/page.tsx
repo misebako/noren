@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { sharedBuyerMessages } from '@misebako/i18n/all'
 import { UnavailableView } from '@/components/layout/noren-shell'
 import { ProductCheckout } from '@/components/checkout/product-checkout'
+import { loadSharedBuyerMessages } from '@/i18n/shared-server'
 import { getRequestCatalog } from '@/server/edge-cache'
 import { getServerLocale, getServerPreferences } from '@/server/request-context'
 import { itemDisplayName } from '@/shared/catalog'
@@ -17,8 +17,8 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { skuId } = await params
   const locale = await getServerLocale()
-  const title = sharedBuyerMessages[locale].checkoutFlow.pageTitle
-  const result = await getRequestCatalog(locale)
+  const [shared, result] = await Promise.all([loadSharedBuyerMessages(locale), getRequestCatalog(locale)])
+  const title = shared.checkoutFlow.pageTitle
   const item = result.state === 'ok' ? result.catalog.items.find(i => i.skuId === decodeURIComponent(skuId)) : undefined
   return { title: item ? `${title} - ${itemDisplayName(item)}` : title, robots: { index: false, follow: false } }
 }
@@ -41,7 +41,7 @@ export default async function ProductCheckoutPage({ params, searchParams }: Prop
     <ProductCheckout
       key={item.skuId}
       item={item}
-      catalog={result.catalog}
+      affiliateEnabled={result.catalog.store.affiliateEnabled}
       locale={prefs.locale}
       initialQuantity={qty}
       initialReferralCode={prefs.initialReferralCode}

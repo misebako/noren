@@ -1,14 +1,15 @@
 'use client'
 
 import Link from 'next/link'
+import { useMemo } from 'react'
 import { Text } from '@mantine/core'
 import { formatMoney } from '@misebako/sdk/money'
 import type { ResellerCatalogItem, ResellerLocale } from '@misebako/sdk/schemas'
 import { ProductCard, ProductCardGrid, ProductCardPrice, StockBadge as SharedStockBadge } from '@misebako/ui/catalog'
-import { useOfferClock } from '@misebako/ui/offer-price'
+import { useExpiryClock, useOfferClock } from '@misebako/ui/offer-price'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useDisplayPrices } from '@/components/layout/display-currency'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages } from '@/i18n/context'
 import {
   itemDisplayName,
   itemImages,
@@ -23,19 +24,19 @@ export function useCatalogClock(intervalMs = 1000) {
 
 export function StockBadge({
   item,
-  locale,
   nowMs = null,
 }: {
   item: StockOffer
-  locale: ResellerLocale
+  locale?: ResellerLocale
   nowMs?: number | null
 }) {
-  const t = norenMessages[locale].storefront
+  const msgs = useNorenMessages()
+  const t = msgs.storefront
   const state = stockBadgeState(item, nowMs)
   const tone = state === 'stalePriceLabel' ? 'stale'
     : state === 'outOfStock' || state === 'backorder' ? 'unavailable' : 'available'
   const label = typeof state === 'object' ? t.stockRemaining(state.remaining)
-    : state === 'manual' ? norenMessages[locale].product.fulfillmentMode.MANUAL : t[state]
+    : state === 'manual' ? msgs.product.fulfillmentMode.MANUAL : t[state]
   return <SharedStockBadge tone={tone}>{label}</SharedStockBadge>
 }
 
@@ -50,13 +51,14 @@ export function ProductCards({
   compact?: boolean
   headingOrder?: 2 | 3
 }) {
-  const t = norenMessages[locale].storefront
+  const t = useNorenMessages().storefront
   const { baseCurrency, activeRate } = useDisplayPrices()
-  const nowMs = useCatalogClock()
+  const deadlines = useMemo(() => items.map(item => item.priceUntil), [items])
+  const nowMs = useExpiryClock(undefined, deadlines)
 
   return (
     <ProductCardGrid compact={compact}>
-      {items.map(item => (
+      {items.map((item, index) => (
         <ProductCard
           key={item.skuId}
           LinkComponent={Link}
@@ -65,6 +67,7 @@ export function ProductCards({
           subtitle={item.productName ? item.skuTitle : null}
           description={item.description}
           image={itemImages(item)[0]}
+          priority={index < 3}
           headingOrder={headingOrder}
           stock={<StockBadge item={item} locale={locale} nowMs={nowMs} />}
           price={

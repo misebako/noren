@@ -15,6 +15,7 @@ export interface EdgeCacheStore<T> {
 
 export interface MemoryCacheStoreOptions {
   readonly now?: () => number
+  readonly maxEntries?: number
 }
 
 interface MemoryEntry<T> {
@@ -22,13 +23,15 @@ interface MemoryEntry<T> {
   readonly expiresAt: number | null
 }
 
-/** Isolate-local L1 in-memory cache store with optional per-entry TTL support. */
+/** Isolate-local L1 in-memory cache store with optional per-entry TTL support and bounded LRU eviction. */
 export class MemoryCacheStore<T> implements EdgeCacheStore<T> {
   private readonly entries = new Map<string, MemoryEntry<T>>()
   private readonly now: () => number
+  private readonly maxEntries: number | null
 
   constructor(options: MemoryCacheStoreOptions = {}) {
     this.now = options.now ?? Date.now
+    this.maxEntries = options.maxEntries !== undefined && options.maxEntries > 0 ? options.maxEntries : null
   }
 
   get size(): number {
@@ -42,11 +45,24 @@ export class MemoryCacheStore<T> implements EdgeCacheStore<T> {
       this.entries.delete(key)
       return null
     }
+    if (this.maxEntries !== null) {
+      this.entries.delete(key)
+      this.entries.set(key, entry)
+    }
     return entry.value
   }
 
   async set(key: string, value: T, ttlSeconds?: number): Promise<void> {
     const expiresAt = ttlSeconds !== undefined ? this.now() + ttlSeconds * 1000 : null
+    if (this.entries.has(key)) {
+      this.entries.delete(key)
+    } else if (this.maxEntries !== null) {
+      while (this.entries.size >= this.maxEntries) {
+        const oldestKey = this.entries.keys().next().value
+        if (oldestKey === undefined) break
+        this.entries.delete(oldestKey)
+      }
+    }
     this.entries.set(key, { value, expiresAt })
   }
 
@@ -113,6 +129,28 @@ export class CloudflareKvCacheStore<T> implements EdgeCacheStore<T> {
   }
 }
 
+export interface L1CacheMeta {
+  readonly cachedAt: number
+  readonly stale: boolean
+}
+
+/**
+ * Check whether an L1 entry stays within its local isolate L1 freshness window
+ * without mutating the origin `fetchedAt` timestamp used by L2 freshness/SWR checks.
+ */
+export function isL1EntryFresh(
+  originFetchedAt: number,
+  meta: L1CacheMeta | undefined,
+  now: number,
+  l1FreshMs: number,
+  l2FreshMs: number,
+): boolean {
+  const cachedAt = meta?.cachedAt ?? originFetchedAt
+  if (now - cachedAt >= l1FreshMs) return false
+  if (meta?.stale) return true
+  return now - originFetchedAt < l2FreshMs
+}
+
 export type L1Evaluation<TResult> =
   | { readonly status: 'fresh'; readonly result: TResult }
   | { readonly status: 'stale' }
@@ -154,6 +192,7 @@ export abstract class AbstractTieredEdgeResource<TKey extends string, TRecord, T
   protected readonly now: () => number
   private readonly inflightSync = new Map<TKey, Promise<TResult>>()
   private readonly inflightBg = new Map<TKey, Promise<void>>()
+  private readonly l1Meta = new Map<TKey, L1CacheMeta>()
 
   constructor(options: TieredResourceOptions<TKey, TRecord, TResult> = {}) {
     this.options = options
@@ -182,22 +221,33 @@ export abstract class AbstractTieredEdgeResource<TKey extends string, TRecord, T
   async purgeAll(keys: readonly TKey[]): Promise<void> {
     if (this.l1.clear) {
       await this.l1.clear()
+      this.l1Meta.clear()
     } else {
-      await Promise.allSettled(keys.map(key => this.l1.delete(key)))
+      await Promise.allSettled(keys.map(key => {
+        this.l1Meta.delete(key)
+        return this.l1.delete(key)
+      }))
     }
     const l2 = this.getL2Store()
     if (!l2) return
     await Promise.allSettled(keys.map(key => l2.delete(this.toL2Key(key))))
   }
 
+  private async setL1Entry(key: TKey, record: TRecord, stale: boolean): Promise<void> {
+    this.l1Meta.set(key, { cachedAt: this.now(), stale })
+    await this.l1.set(key, record)
+  }
+
   private async executeLoad(key: TKey): Promise<TResult> {
     const l1Record = await this.l1.get(key)
     if (l1Record !== null) {
-      const l1Eval = this.evaluateL1(key, l1Record, this.now())
+      const l1Eval = this.evaluateL1(key, l1Record, this.now(), this.l1Meta.get(key))
       if (l1Eval.status === 'fresh') {
         this.onRecordHit(key, l1Record, 'l1')
         return l1Eval.result
       }
+    } else {
+      this.l1Meta.delete(key)
     }
 
     const l2 = this.getL2Store()
@@ -207,13 +257,13 @@ export abstract class AbstractTieredEdgeResource<TKey extends string, TRecord, T
       switch (l2Eval.status) {
         case 'fresh':
           if (l2Eval.promoteToL1) {
-            await this.l1.set(key, l2Record)
+            await this.setL1Entry(key, l2Record, false)
           }
           this.onRecordHit(key, l2Record, 'l2')
           return l2Eval.result
         case 'swr':
           if (l2Eval.promoteToL1) {
-            await this.l1.set(key, l2Record)
+            await this.setL1Entry(key, l2Record, true)
           }
           this.onRecordHit(key, l2Record, 'l2')
           this.scheduleBackgroundRefresh(key, l2Eval.existing)
@@ -239,7 +289,7 @@ export abstract class AbstractTieredEdgeResource<TKey extends string, TRecord, T
   }
 
   protected async writeThrough(key: TKey, record: TRecord, l2TtlSeconds?: number): Promise<void> {
-    await this.l1.set(key, record)
+    await this.setL1Entry(key, record, false)
     const l2 = this.getL2Store()
     if (l2) {
       await l2.set(this.toL2Key(key), record, l2TtlSeconds)
@@ -286,7 +336,7 @@ export abstract class AbstractTieredEdgeResource<TKey extends string, TRecord, T
     void task.catch(() => undefined)
   }
 
-  protected abstract evaluateL1(key: TKey, record: TRecord, now: number): L1Evaluation<TResult>
+  protected abstract evaluateL1(key: TKey, record: TRecord, now: number, meta?: L1CacheMeta): L1Evaluation<TResult>
   protected abstract evaluateL2(key: TKey, record: TRecord, now: number): L2Evaluation<TRecord, TResult>
   protected abstract fetchUpstream(
     key: TKey,

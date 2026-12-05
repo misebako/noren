@@ -23,7 +23,21 @@ export default async function OrdersPage({
   const sp = await searchParams
   const locale = await getServerLocale(sp.locale)
   const [catalogRes, buyerToken] = await Promise.all([getRequestCatalog(locale), readBuyerToken()])
-  const store = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const rawStore = catalogRes.state === 'ok' ? catalogRes.catalog.store : null
+  const store = rawStore
+    ? {
+        ...rawStore,
+        notice: null,
+        supportEmail: null,
+        socialLinks: {},
+        hero: null,
+        iconUrl: null,
+        aboutPage: null,
+        privacyPage: null,
+        faq: null,
+        displayRates: [],
+      }
+    : null
 
   const initialSearchOrderId = !sp.grant && sp.orderId ? sp.orderId.trim() : null
   let ordersData: ResellerBuyerOrdersResponse | null = null

@@ -1,5 +1,5 @@
 import { env as cfEnv, waitUntil as cfWaitUntil } from 'cloudflare:workers'
-import { createResellerClient } from '@misebako/sdk/client'
+import { createResellerClient, type ResellerEdgeClient } from '@misebako/sdk/client'
 import type { ResellerLocale } from '@misebako/sdk/schemas'
 
 export type NorenEnv =
@@ -14,6 +14,11 @@ export type NorenEnv =
       configured: false
       kv: KVNamespace | null
     }
+
+let lastRawOrigin: string | undefined
+let lastParsedOrigin: string | null = null
+const clientCache = new Map<string, ResellerEdgeClient>()
+const MAX_CACHED_CLIENTS = 16
 
 function readVar(name: string): string | undefined {
   const cfRecord = cfEnv as unknown as Record<string, unknown> | undefined
@@ -45,28 +50,42 @@ export function getNorenEnv(): NorenEnv {
     return { configured: false, kv }
   }
 
-  try {
-    const parsed = new URL(rawOrigin)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { configured: false, kv }
+  let upstreamOrigin: string | null
+  if (rawOrigin === lastRawOrigin) {
+    upstreamOrigin = lastParsedOrigin
+  } else {
+    try {
+      const parsed = new URL(rawOrigin)
+      upstreamOrigin = parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.origin : null
+    } catch {
+      upstreamOrigin = null
     }
-    return {
-      configured: true,
-      upstreamOrigin: parsed.origin,
-      apiKey,
-      webhookSecret,
-      kv,
-    }
-  } catch {
+    lastRawOrigin = rawOrigin
+    lastParsedOrigin = upstreamOrigin
+  }
+
+  if (!upstreamOrigin) {
     return { configured: false, kv }
+  }
+
+  return {
+    configured: true,
+    upstreamOrigin,
+    apiKey,
+    webhookSecret,
+    kv,
   }
 }
 
-/** Instantiate an upstream `@misebako/sdk` client when configured. */
+/** Instantiate (or reuse per isolate) an upstream `@misebako/sdk` client when configured. */
 export function getResellerClient(locale?: ResellerLocale) {
   const config = getNorenEnv()
   if (!config.configured) return null
-  return createResellerClient({
+  const cacheKey = `${config.upstreamOrigin}\0${config.apiKey}\0${locale ?? ''}`
+  const existing = clientCache.get(cacheKey)
+  if (existing) return existing
+
+  const client = createResellerClient({
     upstreamOrigin: config.upstreamOrigin,
     apiKey: config.apiKey,
     fetcher: locale ? (input, init) => {
@@ -75,6 +94,12 @@ export function getResellerClient(locale?: ResellerLocale) {
       return fetch(input, { ...init, headers })
     } : undefined,
   })
+  if (clientCache.size >= MAX_CACHED_CLIENTS) {
+    const oldestKey = clientCache.keys().next().value
+    if (oldestKey !== undefined) clientCache.delete(oldestKey)
+  }
+  clientCache.set(cacheKey, client)
+  return client
 }
 
 /** Schedule background work via Cloudflare `waitUntil` without throwing outside a request context. */

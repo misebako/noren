@@ -11,20 +11,20 @@ import {
   Stack,
   Text,
 } from '@mantine/core'
-import { sharedBuyerMessages } from '@misebako/i18n/all'
 import { richTextSchema } from '@misebako/sdk/rich-text'
 import type {
   ResellerCatalogItem,
   ResellerLocale,
 } from '@misebako/sdk/schemas'
 import { DeliveryNote } from '@misebako/ui/delivery-note'
-import { useOfferClock } from '@misebako/ui/offer-price'
+import { useMisebakoMessages } from '@misebako/ui/messages'
+import { useExpiryClock } from '@misebako/ui/offer-price'
 import { ProductDetailLayout, VariantSelector } from '@misebako/ui/product-detail'
 import { ArrowRight, Check } from 'lucide-react'
 import { CartItemBadge, useCart } from '@/components/checkout/cart-provider'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { useDisplayPrices } from '@/components/layout/display-currency'
-import { norenMessages } from '@/i18n'
+import { useNorenMessages } from '@/i18n/context'
 import { CART_MAX_QTY } from '@/shared/cart-codec'
 import {
   checkoutPath,
@@ -55,13 +55,15 @@ export function ProductDetails({
 }) {
   const { add, countFor, hydrated } = useCart()
   const { baseCurrency, currency, missingRate } = useDisplayPrices()
-  const nowMs = useOfferClock()
-  const prodT = norenMessages[locale].product
-  const storeT = norenMessages[locale].storefront
-  const cartT = norenMessages[locale].cart
-  const regionT = norenMessages[locale].region
-  const navT = norenMessages[locale].nav
-  const flow = sharedBuyerMessages[locale].checkoutFlow
+  const deadlines = useMemo(() => [activeItem.priceUntil], [activeItem.priceUntil])
+  const nowMs = useExpiryClock(undefined, deadlines)
+  const msgs = useNorenMessages()
+  const prodT = msgs.product
+  const storeT = msgs.storefront
+  const cartT = msgs.cart
+  const regionT = msgs.region
+  const navT = msgs.nav
+  const flow = useMisebakoMessages().checkoutFlow
 
   const inCartCount = countFor(activeItem.skuId)
 
