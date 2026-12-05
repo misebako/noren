@@ -246,7 +246,6 @@ export interface NorenMessages {
     adjustQuantity: (quantity: number) => string
     reviewQuantities: string
     promoCodeLabel: string
-    promoPlaceholder: string
     applyPromo: string
     clearPromo: string
     checkingPromo: string

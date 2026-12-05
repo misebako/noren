@@ -207,7 +207,6 @@ export const enUSMessages: NorenMessages = {
     adjustQuantity: quantity => `Adjust to ${quantity}`,
     reviewQuantities: 'Adjust the quantities above or deselect those items to continue to checkout.',
     promoCodeLabel: 'Promo Code',
-    promoPlaceholder: 'e.g. SAVE10',
     applyPromo: 'Apply',
     clearPromo: 'Clear',
     checkingPromo: 'Checking Code…',

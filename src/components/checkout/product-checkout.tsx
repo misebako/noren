@@ -306,7 +306,6 @@ export function ProductCheckout({
     <>
       <PromoCodeInput
         label={cartT.promoCodeLabel}
-        placeholder={cartT.promoPlaceholder}
         value={promoCodeInput}
         disabled={Boolean(busy)}
         error={promoHasError ? localizedNorenError(locale, promoPreview.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}

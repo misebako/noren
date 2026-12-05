@@ -433,7 +433,6 @@ export function CartClient({
             <CartSummary title={t.summary} count={t.count(totalUnits)}>
               <PromoCodeInput
                 label={t.promoCodeLabel}
-                placeholder={t.promoPlaceholder}
                 value={promoCodeInput}
                 disabled={busy || selectedCheckoutItems.length === 0}
                 error={promoHasError ? localizedNorenError(locale, promoPreviewState.errorCode, localizedNorenError(locale, 'promo_unavailable', prodT.checkoutError)) : undefined}

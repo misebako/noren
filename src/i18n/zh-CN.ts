@@ -207,7 +207,6 @@ export const zhCNMessages: NorenMessages = {
     adjustQuantity: quantity => `调整为 ${quantity} 件`,
     reviewQuantities: '请调整超出可购数量的商品，或取消勾选后再结算。',
     promoCodeLabel: '优惠码',
-    promoPlaceholder: '例如 SAVE10',
     applyPromo: '应用',
     clearPromo: '清除',
     checkingPromo: '正在校验优惠码…',
