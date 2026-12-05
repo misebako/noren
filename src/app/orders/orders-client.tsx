@@ -25,6 +25,7 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { EmptyStatePanel } from '@misebako/ui/catalog'
+import { LocalTime } from '@misebako/ui/local-time'
 import { BookOpen, Check, Copy, LogOut, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { OrderHistoryTable } from '@/components/orders/order-history-table'
 import { useBuyer } from '@/components/orders/buyer-provider'
@@ -406,11 +407,7 @@ export function OrdersClient({
                       <DataList.ItemLabel>
                         <Text size="sm" fw={600}>{entry.id}</Text>
                         <Text size="xs" c="dimmed">
-                          <time dateTime={entry.createdAt} suppressHydrationWarning>
-                            {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                              new Date(entry.createdAt),
-                            )}
-                          </time>
+                          <LocalTime iso={entry.createdAt} locale={locale} />
                         </Text>
                       </DataList.ItemLabel>
                       <DataList.ItemValue>

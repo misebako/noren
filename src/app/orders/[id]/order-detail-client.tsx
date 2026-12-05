@@ -27,6 +27,7 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
+import { LocalTime } from '@misebako/ui/local-time'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
@@ -237,36 +238,18 @@ export function OrderDetailClient({
         ...(displayState === 'WAITING' ? [{ label: t.policyLabel, value: t.policyValue[order.policy] }] : []),
         {
           label: t.createdAtLabel,
-          value: (
-            <time dateTime={order.createdAt} suppressHydrationWarning>
-              {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                new Date(order.createdAt),
-              )}
-            </time>
-          ),
+          value: <LocalTime iso={order.createdAt} locale={locale} />,
         },
         ...(displayState === 'WAITING' && order.deadline
           ? [{
               label: t.deadlineLabel,
-              value: (
-                <time dateTime={order.deadline} suppressHydrationWarning>
-                  {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                    new Date(order.deadline),
-                  )}
-                </time>
-              ),
+              value: <LocalTime iso={order.deadline} locale={locale} />,
             }]
           : []),
         ...(canRefund && order.refundUntil
           ? [{
               label: t.refundUntilLabel,
-              value: (
-                <time dateTime={order.refundUntil} suppressHydrationWarning>
-                  {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                    new Date(order.refundUntil),
-                  )}
-                </time>
-              ),
+              value: <LocalTime iso={order.refundUntil} locale={locale} />,
             }]
           : []),
       ]

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Anchor, Badge, Button, Group } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
 import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas'
+import { LocalTime } from '@misebako/ui/local-time'
 import { orderItemDisplayState } from '@misebako/ui/order-status'
 import { OrderCards } from '@misebako/ui/order-cards'
 import type { OrderTableGroup, OrderTableRow } from '@misebako/ui/order-table'
@@ -16,16 +17,16 @@ import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/orde
 /** One card per order; an item or checkout line repeats the status only when it differs from its order's. */
 export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; expandMatches: boolean }) {
   const t = norenMessages[locale].orders
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale, { timeZone: 'UTC' })
   function itemRow(item: ResellerOrderSummary, showDate: boolean, heading?: string): OrderTableRow {
     const state = orderItemDisplayState(item)
     const needsInput = state === 'NEEDS_INPUT'
     const price = (showBaseWhenConverted: boolean) => <OfferPriceText minor={item.totalMinor} currency={item.currency}
       size="sm" fw={400} showBaseWhenConverted={showBaseWhenConverted} />
+    const details = [t.quantityText(item.quantity), item.cartLabel, item.accountMask].filter(Boolean).join(' · ')
     return {
       key: item.id,
       title: <Anchor component={Link} href={`/products/${encodeURIComponent(item.skuId)}`} fw={600} size="sm">{item.title}</Anchor>,
-      meta: [showDate ? date(item.createdAt) : '', t.quantityText(item.quantity), item.cartLabel, item.accountMask].filter(Boolean).join(' · '),
+      meta: showDate ? <><LocalTime iso={item.createdAt} locale={locale} />{details ? ` · ${details}` : ''}</> : details,
       amount: price(true),
       status: t.statusLabel[state] === heading ? null : <StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge>,
       action: <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
@@ -48,7 +49,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
       key: group.key,
       defaultExpanded: expandMatches,
       heading: group.orderId ? {
-        title: t.orderRef(orderRef(group.orderId)), date: date(group.createdAt),
+        title: t.orderRef(orderRef(group.orderId)), date: <LocalTime iso={group.createdAt} locale={locale} />,
         count: items.length > 1 ? t.orderCount(quantity) : undefined,
         status: <Badge component="span" variant="light" color={color}>{headingState}</Badge>,
         totalLabel: t.totalPaidLabel, total,
@@ -58,7 +59,7 @@ export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: O
         title: <Group gap={6}>{checkout.items.map((item, index) => item.skuId
           ? <Anchor key={index} component={Link} size="sm" fw={600} href={`/products/${encodeURIComponent(item.skuId)}`}>{item.title} × {item.quantity}</Anchor>
           : <span key={index}>{item.title} × {item.quantity}</span>)}</Group>,
-        meta: !group.orderId && date(group.createdAt),
+        meta: !group.orderId ? <LocalTime iso={group.createdAt} locale={locale} /> : undefined,
         note: resumable ? <small>{t.resumeCheckoutHint}</small> : settleFailed ? <small>{t.resellerSettleFailedNote}</small> : undefined,
         amount: total,
         status: (() => {
