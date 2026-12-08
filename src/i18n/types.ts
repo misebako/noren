@@ -392,6 +392,7 @@ export interface NorenMessages {
     originalTotalLabel: string
     discountLabel: string
     partialRefundedLabel: string
+    refundedItemsLabel: string
     needsInputTitle: string
     needsInputLabel: string
     needsInputNote: string

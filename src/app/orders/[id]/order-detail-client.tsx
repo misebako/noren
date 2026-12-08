@@ -25,8 +25,11 @@ import type {
   ResellerOrderDetailResponse,
   ResellerOrderMutationResponse,
   ResellerPublicInfo,
+  ResellerRefundOptionsResponse,
 } from '@misebako/sdk/schemas'
 import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
+import { ItemRefundPicker, maskRefundItemHint } from '@misebako/ui/item-refund'
+import { useOptionalMisebakoMessages } from '@misebako/ui/messages'
 import { LocalTime } from '@misebako/ui/local-time'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
@@ -72,6 +75,11 @@ export function OrderDetailClient({
   const [actionError, setActionError] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [updateOpen, setUpdateOpen] = useState(false)
+  // Refund options load when the buyer opens the refund panel; `refundOptionsFailed` still lets them refund every item left.
+  const [refundOptions, setRefundOptions] = useState<ResellerRefundOptionsResponse | undefined>()
+  const [refundOptionsFailed, setRefundOptionsFailed] = useState(false)
+  const [refundNotice, setRefundNotice] = useState<string | null>(null)
+  const itemRefundCopy = useOptionalMisebakoMessages()?.itemRefund
 
   useEffect(() => {
     setDetailState(detail)
@@ -189,7 +197,23 @@ export function OrderDetailClient({
     }
   }
 
-  async function handleConfirmOrderAction() {
+  async function openRefund() {
+    if (!order) return
+    setConfirmAction('refund')
+    setActionError(null)
+    setRefundNotice(null)
+    setRefundOptions(undefined)
+    setRefundOptionsFailed(false)
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/refund-options?locale=${locale}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(String(res.status))
+      setRefundOptions(await res.json() as ResellerRefundOptionsResponse)
+    } catch {
+      setRefundOptionsFailed(true)
+    }
+  }
+
+  async function handleConfirmOrderAction(items?: number[]) {
     if (!order || !confirmAction || actionBusy) return
     setActionBusy(true)
     setActionError(null)
@@ -197,6 +221,7 @@ export function OrderDetailClient({
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/${endpoint}?locale=${locale}`, {
         method: 'POST',
+        ...(items && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) }),
       })
       const payload = await res.json().catch(() => ({})) as Partial<ResellerOrderMutationResponse> & { code?: string }
       if (!res.ok || !payload.order) {
@@ -209,6 +234,7 @@ export function OrderDetailClient({
         return
       }
       setConfirmAction(null)
+      if (items && itemRefundCopy) setRefundNotice(itemRefundCopy.requested(items.length))
       setDetailState(prev => (prev ? { ...prev, order: payload.order! } : prev))
       await refreshOrder()
     } catch {
@@ -270,6 +296,12 @@ export function OrderDetailClient({
                   {formatPrice(partialRefundedBig, order.currency, locale)}
                 </Text>
               ),
+            }]
+          : []),
+        ...(order.refundedItems?.length && itemRefundCopy
+          ? [{
+              label: t.refundedItemsLabel,
+              value: <Text span fw={500}>{itemRefundCopy.progress(order.refundedItems.length, order.quantity)}</Text>,
             }]
           : []),
         // The stock policy and its deadline only apply once the order actually waits for stock;
@@ -339,7 +371,14 @@ export function OrderDetailClient({
             </Alert>
           )}
 
-          {actionError && (
+          {refundNotice && order.refundState === 'REQUESTED' && (
+            <Alert color="teal" variant="light" role="status">
+              {refundNotice}
+            </Alert>
+          )}
+
+          {/* While the refund panel is open it shows the error beside its own buttons. */}
+          {actionError && confirmAction !== 'refund' && (
             <Alert color="red" variant="light" role="alert">
               {actionError}
             </Alert>
@@ -456,14 +495,25 @@ export function OrderDetailClient({
 
               {(canCancel || canRefund) && (
                 <Stack gap="xs" pt="xs">
-                  {confirmAction ? (
+                  {confirmAction === 'refund' ? (
+                    <ItemRefundPicker
+                      options={refundOptions}
+                      failed={refundOptionsFailed}
+                      locale={locale}
+                      itemHints={revealed && detailState.deliveries ? detailState.deliveries.map(maskRefundItemHint) : undefined}
+                      busy={actionBusy}
+                      error={actionError}
+                      onRefund={items => handleConfirmOrderAction(items)}
+                      onBack={() => { setConfirmAction(null); setActionError(null) }}
+                    />
+                  ) : confirmAction ? (
                     <OrderActionConfirm
-                      warning={confirmAction === 'cancel' ? t.cancelOrderWarning : t.requestRefundWarning}
-                      confirmLabel={confirmAction === 'cancel' ? t.cancelOrderConfirm : t.requestRefundConfirm}
+                      warning={t.cancelOrderWarning}
+                      confirmLabel={t.cancelOrderConfirm}
                       keepLabel={msgs.region.back}
                       submittingLabel={t.submittingLabel}
                       busy={actionBusy}
-                      onConfirm={handleConfirmOrderAction}
+                      onConfirm={() => handleConfirmOrderAction()}
                       onCancel={() => setConfirmAction(null)}
                     />
                   ) : (
@@ -474,7 +524,7 @@ export function OrderDetailClient({
                         </Button>
                       )}
                       {canRefund && (
-                        <Button variant="light" color="red" size="xs" onClick={() => setConfirmAction('refund')}>
+                        <Button variant="light" color="red" size="xs" onClick={() => void openRefund()}>
                           {t.requestRefund}
                         </Button>
                       )}
@@ -511,6 +561,9 @@ export function OrderDetailClient({
                   copiedAllLabel={t.copiedAllCodes}
                   downloadLabel={t.downloadCodes}
                   downloadFileName={`item-${order.id.slice(0, 8)}-codes.txt`}
+                  refundedItems={order.refundedItems}
+                  refundedLabel={itemRefundCopy?.states.refunded}
+                  pendingLabel={itemRefundCopy?.states.refund_pending}
                 />
                 </>
               )}

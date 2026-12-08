@@ -360,6 +360,7 @@ export const zhHKMessages: NorenMessages = {
     originalTotalLabel: '小計',
     discountLabel: '優惠',
     partialRefundedLabel: '已部分退款',
+    refundedItemsLabel: '已退款內容',
     needsInputTitle: '需要補充驗證資料',
     needsInputLabel: '補充資料',
     needsInputNote: '你填寫的資料會加密後交給供應商，提交後不再顯示。',

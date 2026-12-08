@@ -360,6 +360,7 @@ export const enUSMessages: NorenMessages = {
     originalTotalLabel: 'Subtotal',
     discountLabel: 'Discount',
     partialRefundedLabel: 'Partially Refunded',
+    refundedItemsLabel: 'Refunded Items',
     needsInputTitle: 'Additional Verification Details Needed',
     needsInputLabel: 'Updated Details',
     needsInputNote: 'Your entry is encrypted for the supplier and never displayed again.',
