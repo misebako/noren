@@ -78,6 +78,8 @@ export function ProductCheckout({
   const { addConfigured } = useCart()
   const { baseCurrency, currency } = useDisplayPrices()
   const { session: buyerSession } = useBuyer()
+  // The hosted payment page asks guests for their email; a signed-in buyer's is passed along.
+  const email = buyerSession?.email ?? ''
   const msgs = useNorenMessages()
   const formatError = useLocalizedNorenError()
   const flow = useMisebakoMessages().checkoutFlow
@@ -98,7 +100,6 @@ export function ProductCheckout({
   const productHref = productUrl(item)
 
   const [qty, setQty] = useState<number | string>(() => Math.min(initialQuantity, maxQty))
-  const [email, setEmail] = useState('')
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [referralCode, setReferralCode] = useState(initialReferralCode ?? '')
   const [busy, setBusy] = useState<'checkout' | 'cart' | null>(null)
@@ -116,11 +117,6 @@ export function ProductCheckout({
   // A decline that names one field returns the buyer to that field with the reason beside it.
   const errorField = fieldForDecline(declineCode, fields)
   const blockedQuote = !errorField && Boolean(declineCode?.startsWith('quote_blocked_'))
-
-  const emailTouchedRef = useRef(false)
-  useEffect(() => {
-    if (buyerSession?.email && !emailTouchedRef.current && !email) setEmail(buyerSession.email)
-  }, [buyerSession?.email])
 
   useEffect(() => {
     const saved = readSavedPromo()
@@ -320,19 +316,6 @@ export function ProductCheckout({
           if (!value.trim()) clearSavedPromo()
           setError(null)
         }}
-      />
-      <TextInput
-        type="email"
-        label={prodT.optionalEmailLabel}
-        description={prodT.optionalEmailHint}
-        placeholder={msgs.orders.emailPlaceholder}
-        value={email}
-        onChange={event => {
-          emailTouchedRef.current = true
-          setEmail(event.currentTarget.value)
-        }}
-        maxLength={254}
-        disabled={Boolean(busy)}
       />
       {affiliateEnabled && (
         <TextInput

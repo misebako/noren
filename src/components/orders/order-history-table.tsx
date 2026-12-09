@@ -1,74 +1,113 @@
 'use client'
 
 import Link from 'next/link'
-import { Anchor, Badge, Button, Group } from '@mantine/core'
+import { Anchor, Button } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
 import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas'
 import { LocalTime } from '@misebako/ui/local-time'
-import { orderItemDisplayState } from '@misebako/ui/order-status'
-import { OrderCards } from '@misebako/ui/order-cards'
-import type { OrderTableGroup, OrderTableRow } from '@misebako/ui/order-table'
+import { orderItemDisplayState, orderSummaryState } from '@misebako/ui/order-status'
+import { OrderCards, type OrderCardData, type OrderCardItem } from '@misebako/ui/order-cards'
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
-import { checkoutStateTone, orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
+import { checkoutStateTone, orderStateTone } from '@misebako/ui/status-badge'
 import { OfferPriceText } from '@/components/checkout/checkout-amounts'
 import { norenMessages } from '@/i18n'
 import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/order-history'
 
-/** One card per order; an item or checkout line repeats the status only when it differs from its order's. */
-export function OrderHistoryTable({ groups, locale, expandMatches }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; expandMatches: boolean }) {
+/**
+ * My Orders, one card per order: its first product, total, date and time, number, where it stands and
+ * what to do next. An order with several items lists them behind a toggle; an item repeats the status
+ * only when it differs from its order's.
+ */
+export function OrderHistoryTable({ groups, locale, linkedOrder }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; linkedOrder?: string }) {
   const t = norenMessages[locale].orders
-  function itemRow(item: ResellerOrderSummary, showDate: boolean, heading?: string): OrderTableRow {
-    const state = orderItemDisplayState(item)
-    const needsInput = state === 'NEEDS_INPUT'
-    const price = (showBaseWhenConverted: boolean) => <OfferPriceText minor={item.totalMinor} currency={item.currency}
-      size="sm" fw={400} showBaseWhenConverted={showBaseWhenConverted} />
-    const details = [t.quantityText(item.quantity), item.cartLabel, item.accountMask].filter(Boolean).join(' · ')
+  const product = (title: string, skuId?: string | null) => skuId
+    ? <Anchor component={Link} href={`/products/${encodeURIComponent(skuId)}`} c="inherit">{title}</Anchor>
+    : title
+  const reorder = (skuId?: string | null) => skuId &&
+    <Button component={Link} href={`/products/${encodeURIComponent(skuId)}`} size="xs" variant="default">{t.reorder}</Button>
+  const view = (item: ResellerOrderSummary) => {
+    const needsInput = orderItemDisplayState(item) === 'NEEDS_INPUT'
+    return <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
+      color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>
+  }
+  const price = (item: ResellerOrderSummary) => <OfferPriceText minor={item.totalMinor} currency={item.currency}
+    size="sm" fw={400} showBaseWhenConverted />
+
+  function card(group: OrderHistoryGroup): OrderCardData {
+    const { checkout } = group
+    const lines = checkout?.items ?? group.items
+    const quantity = lines.reduce((sum, item) => sum + item.quantity, 0)
+    const base = {
+      key: group.key,
+      amount: formatPrice(BigInt(group.totalMinor), group.currency, locale),
+      more: lines.length > 1 ? t.moreItems(lines.length - 1) : undefined,
+      // The order the link from an order's page named opens with its items showing.
+      defaultExpanded: Boolean(linkedOrder) && group.orderId === linkedOrder,
+    }
+    const facts = [
+      <LocalTime key="time" iso={group.createdAt} locale={locale} />,
+      group.orderId ? `#${orderRef(group.orderId)}` : null,
+      lines.length > 1 ? t.orderCount(quantity) : null,
+    ]
+
+    if (checkout) {
+      const resumable = 'checkoutUrl' in checkout
+      const awaiting = awaitingPayment(checkout)
+      const settleFailed = !resumable && checkout.state === 'RESELLER_SETTLE_FAILED'
+      const closed = !resumable && (checkout.state === 'EXPIRED' || checkout.state === 'CANCELLED')
+      const label = resumable
+        ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment
+        : checkout.refundStatus ? t.resellerRefundStatus[checkout.refundStatus] : t.checkoutRecordState[checkout.state]
+      const first = checkout.items[0]
+      return {
+        ...base,
+        title: first ? product(first.title, first.skuId) : label,
+        meta: facts,
+        status: {
+          tone: awaiting ? 'progress' : checkoutStateTone(checkout.state),
+          label,
+          hint: resumable ? t.resumeCheckoutHint : settleFailed ? t.resellerSettleFailedNote : undefined,
+        },
+        actions: resumable
+          ? <CheckoutLink href={checkout.checkoutUrl} description={base.amount}>{t.resumeCheckout}</CheckoutLink>
+          : closed && reorder(first?.skuId),
+        attention: awaiting,
+        muted: closed,
+      }
+    }
+
+    const first = group.items[0]!
+    const states = group.items.map(item => orderItemDisplayState(item))
+    const summary = orderSummaryState(states)
+    const state = summary.state ?? states[0]!
+    const lead = group.items[states.indexOf(state)] ?? first
+    const label = summary.partial ? t.deliveredOf(summary.delivered, summary.total) : t.statusLabel[state]
+    const single = group.items.length === 1
+    const items: OrderCardItem[] | undefined = single ? undefined : group.items.map(item => {
+      const itemState = orderItemDisplayState(item)
+      return {
+        key: item.id,
+        title: product(item.title, item.skuId),
+        meta: [item.quantity > 1 ? t.quantityText(item.quantity) : null, item.cartLabel, item.accountMask],
+        amount: price(item),
+        status: t.statusLabel[itemState] === label ? null : { tone: orderStateTone(itemState), label: t.statusLabel[itemState] },
+        action: view(item),
+      }
+    })
     return {
-      key: item.id,
-      title: <Anchor component={Link} href={`/products/${encodeURIComponent(item.skuId)}`} fw={600} size="sm">{item.title}</Anchor>,
-      meta: showDate ? <><LocalTime iso={item.createdAt} locale={locale} />{details ? ` · ${details}` : ''}</> : details,
-      amount: price(true),
-      status: t.statusLabel[state] === heading ? null : <StatusBadge tone={orderStateTone(state)}>{t.statusLabel[state]}</StatusBadge>,
-      action: <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
-        color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>,
+      ...base,
+      title: product(first.title, first.skuId),
+      amount: single ? price(first) : base.amount,
+      meta: single ? [...facts, first.cartLabel, first.accountMask] : facts,
+      status: { tone: summary.partial ? 'progress' : orderStateTone(state), label },
+      // One item: its actions live on the card. Several: each item has its own, and the card raises the one waiting on the buyer.
+      actions: single
+        ? <>{view(first)}{first.status === 'RELEASED' && reorder(first.skuId)}</>
+        : state === 'NEEDS_INPUT' && view(lead),
+      attention: state === 'NEEDS_INPUT',
+      items,
     }
   }
-  const sections: OrderTableGroup[] = groups.map(group => {
-    const { checkout } = group
-    const resumable = checkout && 'checkoutUrl' in checkout
-    const awaiting = checkout && awaitingPayment(checkout)
-    const settleFailed = checkout && !resumable && checkout.state === 'RESELLER_SETTLE_FAILED'
-    const refundLabel = checkout && !resumable && checkout.refundStatus ? t.resellerRefundStatus[checkout.refundStatus] : undefined
-    const headingState = refundLabel ?? (!checkout ? t.paid : awaiting ? t.awaitingPayment : settleFailed ? t.checkoutRecordState.RESELLER_SETTLE_FAILED : t.statusLabel.RELEASED)
-    const color = !checkout ? 'teal' : awaiting ? 'blue' : settleFailed ? 'red' : 'gray'
-    const tone = !checkout ? 'success' : awaiting ? 'progress' : checkoutStateTone(checkout.state)
-    const total = formatPrice(BigInt(group.totalMinor), group.currency, locale)
-    const quantity = (checkout?.items ?? group.items).reduce((sum, item) => sum + item.quantity, 0)
-    const items = checkout?.items ?? group.items
-    return {
-      key: group.key,
-      defaultExpanded: expandMatches,
-      heading: group.orderId ? {
-        title: t.orderRef(orderRef(group.orderId)), date: <LocalTime iso={group.createdAt} locale={locale} />,
-        count: items.length > 1 ? t.orderCount(quantity) : undefined,
-        status: <Badge component="span" variant="light" color={color}>{headingState}</Badge>,
-        totalLabel: t.totalPaidLabel, total,
-      } : undefined,
-      rows: checkout ? [{
-        key: checkout.id,
-        title: <Group gap={6}>{checkout.items.map((item, index) => item.skuId
-          ? <Anchor key={index} component={Link} size="sm" fw={600} href={`/products/${encodeURIComponent(item.skuId)}`}>{item.title} × {item.quantity}</Anchor>
-          : <span key={index}>{item.title} × {item.quantity}</span>)}</Group>,
-        meta: !group.orderId ? <LocalTime iso={group.createdAt} locale={locale} /> : undefined,
-        note: resumable ? <small>{t.resumeCheckoutHint}</small> : settleFailed ? <small>{t.resellerSettleFailedNote}</small> : undefined,
-        amount: total,
-        status: (() => {
-          const label = resumable ? checkout.state === 'OPEN' ? t.checkoutOpen : t.awaitingPayment : refundLabel ?? t.checkoutRecordState[checkout.state]
-          return group.orderId && label === headingState ? null : <StatusBadge tone={tone}>{label}</StatusBadge>
-        })(),
-        action: resumable && <CheckoutLink href={checkout.checkoutUrl} description={total}>{t.resumeCheckout}</CheckoutLink>,
-      }] : group.items.map(item => itemRow(item, !group.orderId, group.orderId ? headingState : undefined)),
-    }
-  })
-  return <OrderCards label={t.title} groups={sections} />
+
+  return <OrderCards label={t.title} orders={groups.map(card)} toggle={{ show: t.showItems, hide: t.hideItems }} />
 }

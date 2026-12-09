@@ -33,12 +33,11 @@ import { useOptionalMisebakoMessages } from '@misebako/ui/messages'
 import { LocalTime } from '@misebako/ui/local-time'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
-import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, Wallet } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { useLocalizedNorenError, useNorenMessages } from '@/i18n/context'
-import { orderRef } from '@/shared/order-history'
 import { rememberRecentOrders } from '@/shared/recent-orders'
 
 export function OrderDetailClient({
@@ -328,23 +327,13 @@ export function OrderDetailClient({
 
   return (
     <Stack gap="lg" maw="54rem">
-      <Group justify="space-between" wrap="wrap">
-        <Anchor component={Link} href="/orders" size="sm" w="fit-content">
-          <Group gap={6}>
-            <ArrowLeft size={15} aria-hidden="true" />
-            {t.title}
-          </Group>
-        </Anchor>
-        {detailState?.walletAvailableMinor !== null && detailState?.walletAvailableMinor !== undefined && (
-          <Group gap="xs">
-            <Wallet size={16} aria-hidden />
-            <Text size="xs" c="dimmed">
-              {t.walletBalanceLabel}:{' '}
-              <strong>{formatPrice(BigInt(detailState.walletAvailableMinor), detailState.currency, locale)}</strong>
-            </Text>
-          </Group>
-        )}
-      </Group>
+      {/* Back opens the My Orders page that holds this order, with the whole order expanded. */}
+      <Anchor component={Link} href={order?.orderId ? `/orders?orderId=${encodeURIComponent(order.orderId)}` : '/orders'} size="sm" w="fit-content">
+        <Group gap={6}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          {t.title}
+        </Group>
+      </Anchor>
 
       {exchanging ? (
         <Stack gap="md">
@@ -358,10 +347,12 @@ export function OrderDetailClient({
         </Stack>
       ) : order && detailState && displayState ? (
         <Stack gap="md">
-          {shouldPoll && !order.needsInput && (
+          {/* Like misebako, only waits with something to explain get a notice; the status itself updates quietly. */}
+          {shouldPoll && !order.needsInput && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
+            || openOrder && order.external) && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
               {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? msgs.errors.refund_code_pending
-                : openOrder && order.external ? msgs.errors.supplier_processing : t.pollingLiveLabel}
+                : msgs.errors.supplier_processing}
             </Alert>
           )}
 
@@ -414,11 +405,6 @@ export function OrderDetailClient({
 
           <Paper withBorder radius="md" p="lg">
             <Stack gap="sm">
-              {order.orderId && (
-                <Anchor component={Link} href={`/orders?orderId=${encodeURIComponent(order.orderId)}`} size="sm">
-                  {t.orderRef(orderRef(order.orderId))}
-                </Anchor>
-              )}
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
                 <StatusBadge size="lg" tone={orderStateTone(displayState)}>
@@ -451,7 +437,7 @@ export function OrderDetailClient({
                   variant="light"
                   leftSection={<ShoppingCart size={12} aria-hidden />}
                 >
-                  {t.buyAgain}
+                  {t.reorder}
                 </Button>}
               </Group>
 
@@ -517,7 +503,7 @@ export function OrderDetailClient({
                       onCancel={() => setConfirmAction(null)}
                     />
                   ) : (
-                    <Group gap="xs" wrap="wrap">
+                    <Group gap="xs" wrap="wrap" justify="flex-end">
                       {canCancel && (
                         <Button variant="light" color="red" size="xs" onClick={() => setConfirmAction('cancel')}>
                           {t.cancelOrder}
@@ -535,24 +521,21 @@ export function OrderDetailClient({
             </Stack>
           </Paper>
 
-          {detailState.deliveries !== null && <Paper withBorder radius="md" p="lg">
+          {/* Like misebako, the codes box appears only once something was delivered. */}
+          {detailState.deliveries?.length ? <Paper withBorder radius="md" p="lg">
             <Stack gap="md">
-              <Group gap="xs">
-                <KeyRound size={18} aria-hidden />
-                <Title order={2} size="h4">{t.deliveriesTitle}</Title>
+              <Group justify="space-between" wrap="wrap" gap="sm">
+                <Group gap="xs">
+                  <KeyRound size={18} aria-hidden />
+                  <Title order={2} size="h4">{t.deliveriesTitle}</Title>
+                </Group>
+                <Button size="xs" variant={revealed ? 'default' : 'filled'} aria-expanded={revealed}
+                  onClick={() => setRevealed(value => !value)}>
+                  {revealed ? t.hide : t.reveal}
+                </Button>
               </Group>
 
-              {detailState.deliveries.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                  {t.deliveriesEmpty}
-                </Text>
-              ) : !revealed ? (
-                <Button onClick={() => setRevealed(true)} w="fit-content">
-                  {t.reveal}
-                </Button>
-              ) : (
-                <>
-                <Button size="xs" variant="default" w="fit-content" onClick={() => setRevealed(false)}>{t.hide}</Button>
+              {revealed && (
                 <DeliveryCodeList
                   items={detailState.deliveries}
                   copyLabel={t.copyCode}
@@ -565,10 +548,9 @@ export function OrderDetailClient({
                   refundedLabel={itemRefundCopy?.states.refunded}
                   pendingLabel={itemRefundCopy?.states.refund_pending}
                 />
-                </>
               )}
             </Stack>
-          </Paper>}
+          </Paper> : null}
         </Stack>
       ) : (
         <Stack gap="md">

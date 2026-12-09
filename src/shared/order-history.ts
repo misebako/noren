@@ -1,7 +1,5 @@
 import { isCheckoutAwaitingPayment, shortRef } from '@misebako/sdk/references'
-import type { ResellerBuyerOrdersResponse, ResellerCheckoutRecord, ResellerOrderSummary, ResellerPendingCheckout } from '@misebako/sdk/schemas'
-
-export type StatusFilter = 'all' | 'awaiting' | 'open' | 'DELIVERED' | 'RELEASED' | 'REFUNDED'
+import { resellerOrderTabSchema, type ResellerBuyerOrdersResponse, type ResellerCheckoutRecord, type ResellerOrderSummary, type ResellerOrderTab, type ResellerPendingCheckout } from '@misebako/sdk/schemas'
 
 export interface OrderHistoryGroup {
   key: string
@@ -21,7 +19,8 @@ export function orderRef(id: string) {
   return shortRef(id)
 }
 
-export function orderHistoryGroups(data: ResellerBuyerOrdersResponse, filter: StatusFilter) {
+/** One page of orders from the API, one group per order, newest first. The API already filtered it by tab. */
+export function orderHistoryGroups(data: ResellerBuyerOrdersResponse) {
   const items = new Map(data.orders.map(item => [item.id, item]))
   const groups: OrderHistoryGroup[] = []
   for (const order of data.orderGroups ?? []) {
@@ -40,12 +39,28 @@ export function orderHistoryGroups(data: ResellerBuyerOrdersResponse, filter: St
     groups.push({ key: `checkout:${checkout.id}`, orderId: checkout.orderId, createdAt: checkout.createdAt,
       currency: checkout.currency, totalMinor: checkout.totalMinor, items: [], checkout })
   }
-  return groups.filter(group => {
-    if (filter === 'all') return true
-    if (group.checkout) return awaitingPayment(group.checkout) ? filter === 'awaiting' : filter === 'RELEASED'
-    if (filter === 'awaiting') return false
-    return group.items.some(item => filter === 'open'
-      ? item.status === 'PENDING' || item.status === 'WAITING' || item.refundState === 'REQUESTED'
-      : item.status === filter)
-  }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || left.key.localeCompare(right.key))
+  return groups.sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || left.key.localeCompare(right.key))
+}
+
+export interface OrdersQuery {
+  tab: ResellerOrderTab
+  page: number
+  /** An order or item id from the link on an order's page: opens the page that holds it, with it expanded. */
+  orderId?: string
+}
+
+/** My Orders state from the address, as misebako's: `?status=OPEN&page=2&orderId=…`. */
+export function ordersQuery(params: { status?: string | null; page?: string | null; orderId?: string | null }): OrdersQuery {
+  const page = params.page && /^[1-9]\d{0,8}$/.test(params.page) ? Number(params.page) : 1
+  const tab = resellerOrderTabSchema.catch('ALL').parse(params.status ?? 'ALL')
+  const orderId = params.orderId?.trim().toLowerCase()
+  return { tab, page, ...(orderId && /^[0-9a-f-]{36}$/.test(orderId) && { orderId }) }
+}
+
+export function ordersHref(tab: ResellerOrderTab, page = 1, orderId?: string) {
+  const params = new URLSearchParams()
+  if (tab !== 'ALL') params.set('status', tab)
+  if (page > 1) params.set('page', String(page))
+  if (orderId) params.set('orderId', orderId)
+  return params.size ? `/orders?${params}` : '/orders'
 }

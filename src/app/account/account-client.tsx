@@ -26,7 +26,6 @@ import {
 } from '@mantine/core'
 import { emailLocalPart, personName } from '@misebako/sdk/person-name'
 import { PersonName } from '@misebako/ui/person-name'
-import { formatPrice } from '@misebako/sdk/money'
 import type {
   PublicBotCheck,
   ResellerBuyerDisplayProfile,
@@ -41,13 +40,13 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { AccountProfileCard } from '@misebako/ui/account-profile-card'
+import { WalletBalanceCard } from '@misebako/ui/wallet-balance-card'
 import { PhoneVerifyModal } from '@misebako/ui/phone-verify-modal'
 import { Check, Copy, Laptop, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { useBuyer } from '@/components/orders/buyer-provider'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
-import { forgetRecentOrders, readRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
 
 class NorenApiError extends Error {
   readonly code: string
@@ -107,7 +106,6 @@ export function AccountClient({
   const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
   const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | null>(null)
   const [profileOverride, setProfileOverride] = useState<ResellerBuyerDisplayProfile | null>(null)
-  const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([])
 
   const displayProfile = profileOverride ?? session?.profile ?? null
   const phoneVerified = Boolean(session?.phone?.verified)
@@ -117,10 +115,6 @@ export function AccountClient({
   useEffect(() => {
     setProfileOverride(null)
   }, [session?.email, session?.profile?.customName, session?.profile?.label])
-
-  useEffect(() => {
-    setRecentOrders(readRecentOrders())
-  }, [session?.email])
 
   const formatDate = (iso: string) => (
     <time dateTime={iso} suppressHydrationWarning>
@@ -273,18 +267,10 @@ export function AccountClient({
           )}
 
           {session.walletAvailableMinor !== null && (
-            <Paper component="article" withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
-              <Stack gap="xs">
-                <Group justify="space-between" gap="sm">
-                  <Text size="sm" fw={500}>{t.walletBalanceLabel}</Text>
-                  <Badge variant="default" size="sm">{session.currency}</Badge>
-                </Group>
-                <Text fz="h2" fw={700} lh={1.2}>
-                  {formatPrice(BigInt(session.walletAvailableMinor), session.currency, locale)}
-                </Text>
-                <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
-              </Stack>
-            </Paper>
+            <WalletBalanceCard currency={session.currency} available={session.walletAvailableMinor} locale={locale}
+              labels={{ balance: t.walletBalanceLabel, available: t.walletBalanceLabel, held: '' }}>
+              <Text size="xs" c="dimmed">{t.walletManageHint}</Text>
+            </WalletBalanceCard>
           )}
 
           <AccountProfileCard
@@ -441,23 +427,6 @@ export function AccountClient({
             </Stack>
           </Paper>
 
-          {recentOrders.length > 0 && (
-            <RecentOrdersCard
-              title={t.recentOrdersTitle}
-              hint={t.recentOrdersHint}
-              forgetLabel={t.forgetRecentOrders}
-              cancelLabel={norenMessages[locale].region.back}
-              copyLabel={ordT.copyOrderId}
-              copiedLabel={ordT.orderIdCopied}
-              entries={recentOrders}
-              locale={locale}
-              onForget={() => {
-                forgetRecentOrders()
-                setRecentOrders([])
-              }}
-            />
-          )}
-
           <PhoneVerifyModal
             opened={phoneModalMode !== null}
             mode={phoneModalMode ?? 'bind'}
@@ -536,103 +505,5 @@ export function AccountClient({
         </Stack>
       )}
     </Stack>
-  )
-}
-
-function RecentOrdersCard({
-  title,
-  hint,
-  forgetLabel,
-  cancelLabel,
-  copyLabel,
-  copiedLabel,
-  entries,
-  locale,
-  onForget,
-}: {
-  title: string
-  hint: string
-  forgetLabel: string
-  cancelLabel: string
-  copyLabel: string
-  copiedLabel: string
-  entries: RecentOrderEntry[]
-  locale: ResellerLocale
-  onForget: () => void
-}) {
-  const [confirmForget, setConfirmForget] = useState(false)
-
-  return (
-    <Paper withBorder radius="md" p="lg">
-      <Stack gap="sm">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-          <Stack gap={2}>
-            <Title order={2} size="h4">{title}</Title>
-            <Text size="xs" c="dimmed">{hint}</Text>
-          </Stack>
-          {confirmForget ? (
-            <Group gap="xs">
-              <Button size="xs" variant="default" onClick={() => setConfirmForget(false)}>
-                {cancelLabel}
-              </Button>
-              <Button
-                size="xs"
-                color="red"
-                onClick={() => {
-                  setConfirmForget(false)
-                  onForget()
-                }}
-              >
-                {forgetLabel}
-              </Button>
-            </Group>
-          ) : (
-            <Button
-              size="xs"
-              variant="subtle"
-              color="red"
-              leftSection={<Trash2 size={14} aria-hidden />}
-              onClick={() => setConfirmForget(true)}
-            >
-              {forgetLabel}
-            </Button>
-          )}
-        </Group>
-
-        <DataList withDivider>
-          {entries.map(entry => (
-            <DataList.Item key={entry.id}>
-              <DataList.ItemLabel>
-                <Anchor component={Link} href={`/orders/${encodeURIComponent(entry.id)}`} size="sm" fw={600}>
-                  {entry.id}
-                </Anchor>
-                <Text size="xs" c="dimmed">
-                  <time dateTime={entry.createdAt} suppressHydrationWarning>
-                    {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                      new Date(entry.createdAt),
-                    )}
-                  </time>
-                </Text>
-              </DataList.ItemLabel>
-              <DataList.ItemValue>
-                <CopyButton value={entry.id}>
-                  {({ copied, copy }) => (
-                    <Button
-                      size="xs"
-                      variant={copied ? 'filled' : 'default'}
-                      color={copied ? 'teal' : undefined}
-                      leftSection={copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-                      onClick={copy}
-                    >
-                      {copied ? copiedLabel : copyLabel}
-                    </Button>
-                  )}
-                </CopyButton>
-              </DataList.ItemValue>
-            </DataList.Item>
-          ))}
-        </DataList>
-      </Stack>
-    </Paper>
   )
 }
