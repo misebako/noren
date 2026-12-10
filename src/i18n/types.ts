@@ -102,14 +102,6 @@ export interface NorenMessages {
     featured: string
     emptyFeatured: string
     emptyCatalogHint: string
-    heroEyebrow: string
-    heroTitle: string
-    heroHighlight: string
-    heroSubtitle: string
-    heroBullets: Array<{ strong: string; detail: string }>
-    heroBulletsHeading: string
-    heroSecondaryCta: string
-    heroPanelTitle: string
     inStock: string
     stockRemaining: (count: number) => string
     backorder: string
