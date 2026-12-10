@@ -291,6 +291,7 @@ export interface NorenMessages {
     searchMatches: SharedBuyerMessages['orders']['searchMatches']
     searchNoMatchTitle: string
     searchNoMatch: SharedBuyerMessages['orders']['searchNoMatch']
+    autoRefresh: SharedBuyerMessages['orders']['autoRefresh']
     searchAll: string
     resumeCheckout: string
     resumeCheckoutHint: string

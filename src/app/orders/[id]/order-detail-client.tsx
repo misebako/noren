@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Alert,
   Anchor,
@@ -31,6 +31,7 @@ import { DeliveryCodeList } from '@misebako/ui/delivery-codes'
 import { ItemRefundPicker, maskRefundItemHint } from '@misebako/ui/item-refund'
 import { useOptionalMisebakoMessages } from '@misebako/ui/messages'
 import { LocalTime } from '@misebako/ui/local-time'
+import { AutoRefreshToggle, editingField, useAutoRefresh } from '@misebako/ui/auto-refresh'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
 import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart } from 'lucide-react'
@@ -88,18 +89,25 @@ export function OrderDetailClient({
     setRevealed(false)
   }, [orderId])
 
-  const refreshOrder = useCallback(async () => {
+  const shownDetail = useRef(detailState)
+  shownDetail.current = detailState
+  // Resolves true when the order changed, so auto refresh starts checking quickly again.
+  const refreshOrder = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}?locale=${locale}`, {
       method: 'GET',
       cache: 'no-store',
+      signal,
     })
     if (res.status === 401) {
       router.refresh()
-      return
+      return false
     }
-    if (!res.ok) return
+    if (!res.ok) return false
     const next = await res.json().catch(() => null) as ResellerOrderDetailResponse | null
-    if (next) setDetailState(next)
+    if (!next || signal?.aborted) return false
+    const changed = JSON.stringify(next) !== JSON.stringify(shownDetail.current)
+    if (changed) setDetailState(next)
+    return changed
   }, [orderId, locale, router])
 
   const order = detailState?.order
@@ -120,50 +128,13 @@ export function OrderDetailClient({
     order && (order.status === 'PENDING' || order.status === 'WAITING' || order.refundState === 'REQUESTED'),
   )
 
-  useEffect(() => {
-    if (!shouldPoll) return
-    let active = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let attempt = 0
-    const nextDelayMs = () => {
-      if (attempt < 4) return 3000
-      if (attempt < 10) return 5000
-      if (attempt < 18) return 8000
-      return 12000
-    }
-    const schedule = () => {
-      if (!active || (typeof document !== 'undefined' && document.hidden)) return
-      timer = setTimeout(() => {
-        void (async () => {
-          attempt += 1
-          await refreshOrder()
-          schedule()
-        })()
-      }, nextDelayMs())
-    }
-    const onVisibility = () => {
-      if (!active) return
-      if (document.hidden) {
-        if (timer) { clearTimeout(timer); timer = null }
-      } else {
-        attempt = 0
-        if (timer) { clearTimeout(timer); timer = null }
-        void refreshOrder().then(() => schedule())
-      }
-    }
-
-    schedule()
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility)
-    }
-    return () => {
-      active = false
-      if (timer) clearTimeout(timer)
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibility)
-      }
-    }
-  }, [shouldPoll, refreshOrder])
+  const autoRefresh = useAutoRefresh({
+    storageKey: 'misebako.autoRefresh.orders',
+    active: shouldPoll,
+    // Typing a credential or confirming an action holds checks, so a refresh never resets what is being entered.
+    paused: () => credentialBusy || actionBusy || editingField(),
+    poll: refreshOrder,
+  })
 
   async function handleSubmitCredential(event: FormEvent) {
     event.preventDefault()
@@ -407,9 +378,14 @@ export function OrderDetailClient({
             <Stack gap="sm">
               <Group justify="space-between" wrap="wrap" gap="sm">
                 <Title order={1} size="h2">{order.title}</Title>
-                <StatusBadge size="lg" tone={orderStateTone(displayState)}>
-                  {t.statusLabel[displayState]}
-                </StatusBadge>
+                <Group gap="sm" wrap="wrap">
+                  {shouldPoll && (
+                    <AutoRefreshToggle enabled={autoRefresh.enabled} onChange={autoRefresh.setEnabled} checking={autoRefresh.checking} label={t.autoRefresh} />
+                  )}
+                  <StatusBadge size="lg" tone={orderStateTone(displayState)}>
+                    {t.statusLabel[displayState]}
+                  </StatusBadge>
+                </Group>
               </Group>
 
               <Group gap="xs" wrap="wrap" align="center">
@@ -460,7 +436,7 @@ export function OrderDetailClient({
                   {order.reason === 'REFUND_CODE_CONSUMED' ? msgs.errors.refund_code_consumed : t.refundDeclinedNotice}
                 </Alert>
               )}
-              <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={refreshOrder} />
+              <OriginalRefund key={order.id} id={order.id} locale={locale} status={`${order.status}:${order.partialRefundedMinor}`} refresh={async () => { await refreshOrder() }} />
 
               {order.reason && order.reason !== 'REFUND_CODE_CONSUMED' && (
                 order.reason === 'SUPPLIER_PRICE_CHANGED' ? (

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import {
   ActionIcon,
   Alert,
@@ -22,6 +22,7 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { EmptyStatePanel } from '@misebako/ui/catalog'
+import { AutoRefreshToggle, useAutoRefresh } from '@misebako/ui/auto-refresh'
 import { LocalTime } from '@misebako/ui/local-time'
 import { OrderPager, OrderTabs } from '@misebako/ui/order-cards'
 import { OrderSearch, OrderSearchSummary } from '@misebako/ui/order-search'
@@ -82,7 +83,9 @@ export function OrdersClient({
   const { tab, page, orderId, q } = query
   const [searching, startSearch] = useTransition()
   const search = (next: string) => startSearch(() => router.replace(ordersHref(tab, 1, undefined, next), { scroll: false }))
-  const fetchOrders = useCallback(async (signal?: AbortSignal) => {
+  const shownOrders = useRef(ordersData)
+  shownOrders.current = ordersData
+  const fetchOrders = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
     const qs = new URLSearchParams({ locale, status: tab, page: String(page) })
     if (orderId) qs.set('orderId', orderId)
     if (q) qs.set('q', q)
@@ -90,18 +93,21 @@ export function OrdersClient({
       const res = await fetch(`/api/orders?${qs}`, { method: 'GET', cache: 'no-store', signal })
       if (res.status === 401) {
         router.refresh()
-        return
+        return false
       }
       const payload = await res.json().catch(() => null) as (ResellerBuyerOrdersResponse & { code?: string }) | null
-      if (signal?.aborted) return
+      if (signal?.aborted) return false
       if (!res.ok || !payload || !Array.isArray(payload.orders)) {
         setLoadError(localizedNorenError(locale, payload?.code, t.loadError))
-        return
+        return false
       }
       setLoadError(null)
-      setOrdersData(payload)
+      const changed = JSON.stringify(payload) !== JSON.stringify(shownOrders.current)
+      if (changed) setOrdersData(payload)
+      return changed
     } catch {
       if (!signal?.aborted) setLoadError(localizedNorenError(locale, 'upstream_unreachable', t.loadError))
+      return false
     }
   }, [router, locale, tab, page, orderId, q, t.loadError])
 
@@ -112,33 +118,12 @@ export function OrdersClient({
   )
 
   const signedIn = ordersData !== null
-  useEffect(() => {
-    if (!signedIn || refreshing) return
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let loading = false
-    function schedule() {
-      if (hasOpenOrders && !document.hidden && !controller.signal.aborted) timer = setTimeout(poll, 3000)
-    }
-    async function poll() {
-      if (loading || document.hidden) return
-      loading = true
-      await fetchOrders(controller.signal)
-      loading = false
-      schedule()
-    }
-    function visibilityChanged() {
-      clearTimeout(timer)
-      if (!document.hidden) void poll()
-    }
-    schedule()
-    document.addEventListener('visibilitychange', visibilityChanged)
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visibilityChanged)
-    }
-  }, [signedIn, hasOpenOrders, refreshing, fetchOrders])
+  const autoRefresh = useAutoRefresh({
+    storageKey: 'misebako.autoRefresh.orders',
+    active: signedIn && hasOpenOrders,
+    paused: refreshing,
+    poll: fetchOrders,
+  })
 
   async function handleRefresh() {
     if (refreshing) return
@@ -166,10 +151,15 @@ export function OrdersClient({
       <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
         <Title order={1}>{t.title}</Title>
         {ordersData && (
-          <ActionIcon variant="default" size="input-sm" loading={refreshing} onClick={handleRefresh}
-            aria-label={norenMessages[locale].account.refresh} title={norenMessages[locale].account.refresh}>
-            <RefreshCw size={16} />
-          </ActionIcon>
+          <Group gap="sm" wrap="nowrap">
+            {hasOpenOrders && (
+              <AutoRefreshToggle enabled={autoRefresh.enabled} onChange={autoRefresh.setEnabled} checking={autoRefresh.checking} label={t.autoRefresh} />
+            )}
+            <ActionIcon variant="default" size="input-sm" loading={refreshing} onClick={handleRefresh}
+              aria-label={norenMessages[locale].account.refresh} title={norenMessages[locale].account.refresh}>
+              <RefreshCw size={16} />
+            </ActionIcon>
+          </Group>
         )}
       </Group>
 

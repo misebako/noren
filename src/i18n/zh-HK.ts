@@ -255,6 +255,7 @@ export const zhHKMessages: NorenMessages = {
     searchMatches: shared.orders.searchMatches,
     searchNoMatchTitle: shared.orders.searchNoMatchTitle,
     searchNoMatch: shared.orders.searchNoMatch,
+    autoRefresh: shared.orders.autoRefresh,
     searchAll: shared.orders.searchAll,
     resumeCheckout: '付款',
     resumeCheckoutHint: '請用原來的瀏覽器付款或更換付款方式。',

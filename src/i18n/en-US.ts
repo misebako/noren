@@ -255,6 +255,7 @@ export const enUSMessages: NorenMessages = {
     searchMatches: shared.orders.searchMatches,
     searchNoMatchTitle: shared.orders.searchNoMatchTitle,
     searchNoMatch: shared.orders.searchNoMatch,
+    autoRefresh: shared.orders.autoRefresh,
     searchAll: shared.orders.searchAll,
     resumeCheckout: 'Pay',
     resumeCheckoutHint: 'Use the original browser to pay or change your payment method.',
