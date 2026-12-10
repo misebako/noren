@@ -1,4 +1,4 @@
-import type { SharedProfileMessages } from '@misebako/i18n'
+import type { SharedBuyerMessages, SharedProfileMessages } from '@misebako/i18n'
 import type { ResellerCheckoutRecord, ResellerOrderState, ResellerOriginalRefundResponse, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
@@ -285,7 +285,13 @@ export interface NorenMessages {
     orderRef: (ref: string) => string
     paid: string
     searchLabel: string
-    searchBothHint: string
+    searchPlaceholder: string
+    clearSearch: string
+    searching: string
+    searchMatches: SharedBuyerMessages['orders']['searchMatches']
+    searchNoMatchTitle: string
+    searchNoMatch: SharedBuyerMessages['orders']['searchNoMatch']
+    searchAll: string
     resumeCheckout: string
     resumeCheckoutHint: string
     checkoutOpen: string
@@ -333,7 +339,6 @@ export interface NorenMessages {
     searchOrderHint: string
     searchOrderPlaceholder: string
     searchOrderAction: string
-    clearSearch: string
     itemId: string
     copyOrderId: string
     orderIdCopied: string
@@ -447,7 +452,6 @@ export interface NorenMessages {
     rebindStep2Desc: string
     callingCodeLabel: string
     phoneNumberLabel: string
-    phoneNumberPlaceholder: string
     codeLabel: string
     sendCode: string
     resendIn: (sec: number) => string

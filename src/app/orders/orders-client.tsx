@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
 import {
   ActionIcon,
   Alert,
@@ -24,13 +24,14 @@ import type {
 import { EmptyStatePanel } from '@misebako/ui/catalog'
 import { LocalTime } from '@misebako/ui/local-time'
 import { OrderPager, OrderTabs } from '@misebako/ui/order-cards'
+import { OrderSearch, OrderSearchSummary } from '@misebako/ui/order-search'
 import { BookOpen, Check, Copy, RefreshCw, Trash2 } from 'lucide-react'
 import { OrderHistoryTable } from '@/components/orders/order-history-table'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
 import { localizedNorenError, norenMessages } from '@/i18n'
 import { forgetRecentOrders, readRecentOrders, rememberRecentOrders, type RecentOrderEntry } from '@/shared/recent-orders'
-import { awaitingPayment, orderHistoryGroups, ordersHref, type OrdersQuery } from '@/shared/order-history'
+import { awaitingPayment, orderHistoryGroups, orderSearchMax, ordersHref, type OrdersQuery } from '@/shared/order-history'
 
 export function OrdersClient({
   locale,
@@ -78,10 +79,13 @@ export function OrdersClient({
     setRecentOrders(readRecentOrders())
   }, [ordersData])
 
-  const { tab, page, orderId } = query
+  const { tab, page, orderId, q } = query
+  const [searching, startSearch] = useTransition()
+  const search = (next: string) => startSearch(() => router.replace(ordersHref(tab, 1, undefined, next), { scroll: false }))
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
     const qs = new URLSearchParams({ locale, status: tab, page: String(page) })
     if (orderId) qs.set('orderId', orderId)
+    if (q) qs.set('q', q)
     try {
       const res = await fetch(`/api/orders?${qs}`, { method: 'GET', cache: 'no-store', signal })
       if (res.status === 401) {
@@ -99,7 +103,7 @@ export function OrdersClient({
     } catch {
       if (!signal?.aborted) setLoadError(localizedNorenError(locale, 'upstream_unreachable', t.loadError))
     }
-  }, [router, locale, tab, page, orderId, t.loadError])
+  }, [router, locale, tab, page, orderId, q, t.loadError])
 
   const hasOpenOrders = useMemo(
     () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.checkoutHistory?.some(awaitingPayment) ||
@@ -189,19 +193,31 @@ export function OrdersClient({
             </Alert>
           )}
 
+          <OrderSearch action="/orders" value={q ?? ''} hidden={{ status: tab === 'ALL' ? undefined : tab }}
+            label={t.searchLabel} placeholder={t.searchPlaceholder} clearLabel={t.clearSearch} searchingLabel={t.searching}
+            maxLength={orderSearchMax} pending={searching} onSearch={search} />
           <OrderTabs label={t.filterLabel} locale={locale} items={tabs.map(item => ({
-            key: item.key, label: item.label, href: ordersHref(item.key), active: item.key === tab,
-            count: item.count, attention: Boolean(item.count), onSelect: () => router.push(ordersHref(item.key)),
+            key: item.key, label: item.label, href: ordersHref(item.key, 1, undefined, q), active: item.key === tab,
+            count: item.count, attention: Boolean(item.count), onSelect: () => router.push(ordersHref(item.key, 1, undefined, q)),
           }))} />
+          {q && groups.length > 0 && <OrderSearchSummary clearLabel={t.clearSearch} clearHref={ordersHref(tab)}
+            onClear={() => router.push(ordersHref(tab))}>{t.searchMatches(ordersData.matches ?? groups.length, q)}</OrderSearchSummary>}
           {groups.length
             ? <OrderHistoryTable groups={groups} locale={locale} linkedOrder={ordersData.linkedOrder} />
-            : <EmptyStatePanel icon={<BookOpen aria-hidden="true" />} title={tab === 'ALL' ? t.emptyOrders : t.noOrdersMatch}
+            : q
+              ? <EmptyStatePanel icon={<BookOpen aria-hidden="true" />} title={t.searchNoMatchTitle} description={t.searchNoMatch(q, tab === 'ALL')}
+                  actions={<Group gap="sm" justify="center">
+                    {tab !== 'ALL' && <Button component={Link} href={ordersHref('ALL', 1, undefined, q)} variant="default">{t.searchAll}</Button>}
+                    <Button component={Link} href={ordersHref(tab)} variant="default">{t.clearSearch}</Button>
+                  </Group>} />
+              : <EmptyStatePanel icon={<BookOpen aria-hidden="true" />} title={tab === 'ALL' ? t.emptyOrders : t.noOrdersMatch}
                 description={tab === 'ALL' ? t.emptyOrdersHint : undefined}
                 actions={tab === 'ALL'
                   ? <Button component={Link} href="/products" variant="default">{t.browse}</Button>
                   : <Button component={Link} href={ordersHref('ALL')} variant="default">{t.clearFilter}</Button>} />}
           <OrderPager label={t.pagination} page={ordersData.page ?? 1} totalPages={ordersData.totalPages ?? 1} pageLabel={t.page}
-            previous={t.previous} next={t.next} href={target => ordersHref(tab, target)} onSelect={target => router.push(ordersHref(tab, target))} />
+            previous={t.previous} next={t.next} href={target => ordersHref(tab, target, undefined, q)}
+            onSelect={target => router.push(ordersHref(tab, target, undefined, q))} />
         </Stack>
       ) : (
         <Stack gap="lg">
