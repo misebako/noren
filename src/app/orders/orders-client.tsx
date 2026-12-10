@@ -22,7 +22,7 @@ import type {
   ResellerPublicInfo,
 } from '@misebako/sdk/schemas'
 import { EmptyStatePanel } from '@misebako/ui/catalog'
-import { AutoRefreshToggle, useAutoRefresh } from '@misebako/ui/auto-refresh'
+import { AutoRefreshToggle, editingField, orderAutoRefreshSchedule, useAutoRefresh } from '@misebako/ui/auto-refresh'
 import { LocalTime } from '@misebako/ui/local-time'
 import { OrderPager, OrderTabs } from '@misebako/ui/order-cards'
 import { OrderSearch, OrderSearchSummary } from '@misebako/ui/order-search'
@@ -112,16 +112,20 @@ export function OrdersClient({
   }, [router, locale, tab, page, orderId, q, t.loadError])
 
   const hasOpenOrders = useMemo(
-    () => Boolean(ordersData?.pendingCheckouts?.length || ordersData?.checkoutHistory?.some(awaitingPayment) ||
-      ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED')),
+    () => Boolean(
+      ordersData?.counts?.awaiting || ordersData?.counts?.open ||
+      ordersData?.pendingCheckouts?.length || ordersData?.checkoutHistory?.some(awaitingPayment) ||
+      ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED'),
+    ),
     [ordersData],
   )
 
   const signedIn = ordersData !== null
   const autoRefresh = useAutoRefresh({
     storageKey: 'misebako.autoRefresh.orders',
-    active: signedIn && hasOpenOrders,
-    paused: refreshing,
+    active: signedIn,
+    schedule: hasOpenOrders ? orderAutoRefreshSchedule : 30_000,
+    paused: () => refreshing || searching || editingField(),
     poll: fetchOrders,
   })
 
@@ -152,10 +156,8 @@ export function OrdersClient({
         <Title order={1}>{t.title}</Title>
         {ordersData && (
           <Group gap="sm" wrap="nowrap">
-            {hasOpenOrders && (
-              <AutoRefreshToggle enabled={autoRefresh.enabled} onChange={autoRefresh.setEnabled} checking={autoRefresh.checking} label={t.autoRefresh} />
-            )}
-            <ActionIcon variant="default" size="input-sm" loading={refreshing} onClick={handleRefresh}
+            <AutoRefreshToggle enabled={autoRefresh.enabled} onChange={autoRefresh.setEnabled} label={t.autoRefresh} />
+            <ActionIcon variant="default" size="input-sm" loading={refreshing || autoRefresh.checking} onClick={handleRefresh}
               aria-label={norenMessages[locale].account.refresh} title={norenMessages[locale].account.refresh}>
               <RefreshCw size={16} />
             </ActionIcon>
