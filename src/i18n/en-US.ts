@@ -352,6 +352,8 @@ export const enUSMessages: NorenMessages = {
     partialRefundedLabel: 'Partially Refunded',
     refundedItemsLabel: 'Refunded Items',
     needsInputTitle: 'Additional Verification Details Needed',
+    buyerActionTitle: 'Payment verification is required to continue.',
+    buyerActionButton: 'Complete Verification',
     needsInputLabel: 'Updated Details',
     needsInputNote: 'Your entry is encrypted for the supplier and never displayed again.',
     needsInputSubmit: 'Submit',

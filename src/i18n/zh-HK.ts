@@ -352,6 +352,8 @@ export const zhHKMessages: NorenMessages = {
     partialRefundedLabel: '已部分退款',
     refundedItemsLabel: '已退款內容',
     needsInputTitle: '需要補充驗證資料',
+    buyerActionTitle: '需要完成付款驗證才能繼續。',
+    buyerActionButton: '完成驗證',
     needsInputLabel: '補充資料',
     needsInputNote: '你填寫的資料會加密後交給供應商，提交後不再顯示。',
     needsInputSubmit: '提交',

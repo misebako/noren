@@ -388,6 +388,8 @@ export interface NorenMessages {
     partialRefundedLabel: string
     refundedItemsLabel: string
     needsInputTitle: string
+    buyerActionTitle: string
+    buyerActionButton: string
     needsInputLabel: string
     needsInputNote: string
     needsInputSubmit: string

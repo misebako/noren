@@ -26,7 +26,7 @@ export function OrderHistoryTable({ groups, locale, linkedOrder }: { groups: Ord
   const reorder = (skuId?: string | null) => skuId &&
     <Button component={Link} href={`/products/${encodeURIComponent(skuId)}`} size="xs" variant="default">{t.reorder}</Button>
   const view = (item: ResellerOrderSummary) => {
-    const needsInput = orderItemDisplayState(item) === 'NEEDS_INPUT'
+    const needsInput = orderItemDisplayState(item) === 'NEEDS_INPUT' || !!item.buyerAction
     return <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
       color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>
   }

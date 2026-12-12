@@ -34,7 +34,7 @@ import { LocalTime } from '@misebako/ui/local-time'
 import { AutoRefreshToggle, editingField, useAutoRefresh } from '@misebako/ui/auto-refresh'
 import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
-import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, ExternalLink } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
@@ -319,7 +319,17 @@ export function OrderDetailClient({
       ) : order && detailState && displayState ? (
         <Stack gap="md">
           {/* Like misebako, only waits with something to explain get a notice; the status itself updates quietly. */}
-          {shouldPoll && !order.needsInput && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
+          {openOrder && order.buyerAction && (
+            <Alert color="orange" variant="light" role="status">
+              <Stack gap="sm" align="flex-start">
+                <Text size="sm">{t.buyerActionTitle}</Text>
+                {/* The supplier's page continues the same payment; its link is this buyer's credential, so no referrer or opener. */}
+                <Button component="a" href={order.buyerAction.url} target="_blank" rel="noopener noreferrer" color="orange"
+                  rightSection={<ExternalLink size={16} aria-hidden="true" />}>{t.buyerActionButton}</Button>
+              </Stack>
+            </Alert>
+          )}
+          {shouldPoll && !order.needsInput && !(openOrder && order.buyerAction) && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
             || openOrder && order.external) && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
               {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? msgs.errors.refund_code_pending

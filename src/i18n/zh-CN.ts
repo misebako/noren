@@ -352,6 +352,8 @@ export const zhCNMessages: NorenMessages = {
     partialRefundedLabel: '已部分退款',
     refundedItemsLabel: '已退款内容',
     needsInputTitle: '需要补充验证信息',
+    buyerActionTitle: '需要完成付款验证才能继续。',
+    buyerActionButton: '完成验证',
     needsInputLabel: '补充信息',
     needsInputNote: '你填写的信息会加密后交给供应商，提交后不再显示。',
     needsInputSubmit: '提交',
