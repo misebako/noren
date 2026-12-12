@@ -176,8 +176,8 @@ importers:
         specifier: ^0.6.0
         version: 0.6.0
       '@misebako/sdk':
-        specifier: ^0.8.0
-        version: 0.8.0
+        specifier: ^0.9.0
+        version: 0.9.0
       '@misebako/ui':
         specifier: ^0.14.0
         version: 0.14.0(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -678,6 +678,10 @@ packages:
 
   '@misebako/sdk@0.8.0':
     resolution: {integrity: sha512-u2WzDABiI/TSW6Mxud9dYs7u1gt+LblGFI7XIeI/XKv/XqX5aHoss5r+W/gB4r9Hz1oMIBSDji3L34kn2WRaSA==}
+    engines: {node: '>=24'}
+
+  '@misebako/sdk@0.9.0':
+    resolution: {integrity: sha512-dkQj1nXGfpv/YW14kXoswgvwf/xI2R8AaQLGsTf+musQV29zJbSLIYkr3xHeSWmBAGeauDeesS1hqadTIYC6yQ==}
     engines: {node: '>=24'}
 
   '@misebako/ui@0.14.0':
@@ -2903,6 +2907,10 @@ snapshots:
       '@misebako/sdk': 0.8.0
 
   '@misebako/sdk@0.8.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@misebako/sdk@0.9.0':
     dependencies:
       zod: 4.6.7
 
