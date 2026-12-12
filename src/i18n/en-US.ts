@@ -140,7 +140,7 @@ export const enUSMessages: NorenMessages = {
     stockAvailable: count => `${count} in stock`,
     stockUnlimited: 'Available Now',
     outOfStock: 'Sold Out',
-    quotingStatus: 'Requesting a Live Quote From the Supplier…',
+    quotingStatus: 'Requesting a Live Quote from the Supplier…',
     quoteDeclined: 'No quote is available. Try again later or contact support.',
     quoteExpired: 'This quote has expired. Request a new quote to continue.',
     reQuote: 'Get New Quote',
