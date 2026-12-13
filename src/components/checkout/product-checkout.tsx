@@ -10,8 +10,8 @@ import type {
   ResellerCheckoutLineInput,
   ResellerLocale,
   ResellerPriceRequestStatusResponse,
-  ResellerQuotedSnapshot,
 } from '@misebako/sdk/schemas'
+import { startAutoRefresh, type AutoRefreshController } from '@misebako/ui/auto-refresh'
 import { PromoCodeInput } from '@misebako/ui/cart'
 import {
   CheckoutActions,
@@ -43,16 +43,8 @@ import {
   productUrl,
   quantityLimit,
 } from '@/shared/catalog'
+import { fieldForDecline, quoteStateForStatus, type QuoteState } from '@/shared/quote-state'
 import { clearSavedPromo, readSavedPromo } from '@/shared/promo-storage'
-
-type QuotePhase = 'form' | 'polling' | 'quoted' | 'declined' | 'expired'
-
-/** The field a declined quote asks the buyer to correct, when the form has it. */
-function fieldForDecline(code: string | null, fields: readonly { key: string; type?: string }[]): string | undefined {
-  const sessionError = code === 'quote_session_expired' || code === 'quote_session_invalid'
-  return fields.find(field => sessionError ? field.key === 'session' && field.type === 'credential'
-    : code === `quote_${field.key}_invalid`)?.key
-}
 
 /**
  * Product checkout page, laid out like Misebako's: the details form beside an
@@ -88,7 +80,10 @@ export function ProductCheckout({
   const errT = msgs.errors
   const navT = msgs.nav
 
-  const [quote, setQuote] = useState<ResellerQuotedSnapshot | null>(null)
+  const [quoteState, setQuoteState] = useState<QuoteState>({ phase: 'form' })
+  const { phase } = quoteState
+  const quote = quoteState.phase === 'quoted' ? quoteState.quote : null
+  const declineCode = 'code' in quoteState ? quoteState.code ?? null : null
   const deadlines = useMemo(() => [item.priceUntil, quote?.expiresAt], [item.priceUntil, quote?.expiresAt])
   const nowMs = useExpiryClock(undefined, deadlines)
 
@@ -108,10 +103,7 @@ export function ProductCheckout({
   const fields = useMemo(() => item.quoteForm ?? [], [item.quoteForm])
   const hasCredentials = fields.some(field => field.type === 'credential')
   const [inputs, setInputs] = useState<Record<string, string>>({})
-  const [phase, setPhase] = useState<QuotePhase>('form')
-  const [declineCode, setDeclineCode] = useState<string | null>(null)
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pollGenRef = useRef(0)
+  const currentRequest = useRef<AbortController | null>(null)
   const errorGroup = useRef<HTMLDivElement>(null)
   const fieldErrorId = useId()
   // A decline that names one field returns the buyer to that field with the reason beside it.
@@ -127,14 +119,11 @@ export function ProductCheckout({
     if (phase === 'form' && errorField) errorGroup.current?.querySelector<HTMLElement>('textarea, input, select')?.focus()
   }, [phase, errorField])
 
-  useEffect(() => () => {
-    pollGenRef.current += 1
-    if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
-  }, [])
+  useEffect(() => () => currentRequest.current?.abort(), [])
 
   const quoteExpired = quote !== null && nowMs !== null && Date.parse(quote.expiresAt) <= nowMs
   useEffect(() => {
-    if (phase === 'quoted' && quoteExpired) setPhase('expired')
+    if (phase === 'quoted' && quoteExpired) setQuoteState({ phase: 'expired' })
   }, [phase, quoteExpired])
 
   const qtyNum = typeof qty === 'number' ? qty : Number(qty)
@@ -159,91 +148,68 @@ export function ProductCheckout({
     : unitMinor !== null && validQty ? unitMinor * BigInt(qtyNum) : null
   const quoteTotal = quote ? BigInt(promoPreview.value?.totalMinor ?? quote.total) : null
 
-  function stopPolling() {
-    pollGenRef.current += 1
-    if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
-  }
-
   function backToForm() {
-    stopPolling()
-    setPhase('form')
-    setQuote(null)
-    setDeclineCode(null)
+    currentRequest.current?.abort()
+    setQuoteState({ phase: 'form' })
     setError(null)
   }
 
   async function requestQuote() {
     setError(null)
-    setDeclineCode(null)
     if (!validateQuoteFieldAnswers(fields, inputs)) {
+      setQuoteState({ phase: 'form' })
       setError(formatError('invalid_quote_inputs', prodT.quoteError))
       return
     }
-    const gen = ++pollGenRef.current
-    setPhase('polling')
+    currentRequest.current?.abort()
+    const request = new AbortController()
+    currentRequest.current = request
+    setQuoteState({ phase: 'polling' })
+
+    function finish(state: QuoteState, error?: string) {
+      if (request.signal.aborted) return
+      request.abort()
+      setQuoteState(state)
+      if (error) setError(error)
+    }
+
     try {
-      const createRes = await fetch('/api/price-requests', {
+      const response = await fetch('/api/price-requests', {
         method: 'POST',
+        signal: request.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ skuId: item.skuId, inputs: compactQuoteFieldAnswers(fields, inputs), locale }),
       })
-      const created = await createRes.json().catch(() => ({})) as { id?: string; expiresAt?: string; code?: string }
-      if (pollGenRef.current !== gen) return
-      if (!createRes.ok || !created.id) {
-        setError(formatError(created.code, prodT.quoteError))
-        setPhase('form')
-        return
-      }
-      const requestId = created.id
-      const expiresAt = Date.parse(created.expiresAt ?? '')
+      const created = await response.json().catch(() => ({})) as { id?: string; expiresAt?: string; code?: string }
+      if (request.signal.aborted) return
+      if (!response.ok || !created.id) return finish({ phase: 'form' }, formatError(created.code, prodT.quoteError))
+      const url = `/api/price-requests/${encodeURIComponent(created.id)}`
+      const deadline = Date.parse(created.expiresAt ?? '')
+      if (!Number.isFinite(deadline)) return finish({ phase: 'form' }, prodT.quoteError)
 
-      const poll = async () => {
-        if (pollGenRef.current !== gen) return
-        if (Date.now() >= expiresAt) { setPhase('expired'); return }
-        try {
-          const statusRes = await fetch(`/api/price-requests/${encodeURIComponent(requestId)}`, { cache: 'no-store' })
-          if (pollGenRef.current !== gen) return
-          const status = await statusRes.json().catch(() => null) as (ResellerPriceRequestStatusResponse & { code?: string }) | null
-          if (pollGenRef.current !== gen) return
-          if (Number.isFinite(expiresAt) && (statusRes.status === 429 || statusRes.status >= 500)) {
-            pollTimerRef.current = setTimeout(poll, 3000)
-            return
-          }
-          if (!statusRes.ok || !status) {
-            setError(formatError(status?.code, prodT.quoteError))
-            setPhase('form')
-            return
-          }
-          if (status.status === 'quoted') {
-            setQuote(status.quote)
-            setPhase('quoted')
-            return
-          }
-          if (status.status === 'declined') {
-            const code = status.code ?? null
-            setDeclineCode(code)
-            if (code === 'invalid_quote_inputs') {
-              setError(formatError(code, prodT.quoteError))
-              setPhase('form')
-            } else {
-              setPhase(fieldForDecline(code, fields) !== undefined ? 'form' : code === 'quote_expired' ? 'expired' : 'declined')
-            }
-            return
-          }
-          if (status.status === 'expired') { setPhase('expired'); return }
-          pollTimerRef.current = setTimeout(poll, 1500)
-        } catch {
-          if (pollGenRef.current !== gen) return
-          if (Number.isFinite(expiresAt)) { pollTimerRef.current = setTimeout(poll, 3000); return }
-          setError(formatError('upstream_unreachable', prodT.quoteError))
-          setPhase('form')
-        }
+      async function poll(signal: AbortSignal) {
+        if (Date.now() >= deadline) return finish({ phase: 'expired' })
+        const res = await fetch(url, { cache: 'no-store', signal })
+        if (res.status === 429 || res.status >= 500) return false
+        const status = await res.json().catch(() => null) as (ResellerPriceRequestStatusResponse & { code?: string }) | null
+        if (!res.ok || !status) return finish({ phase: 'form' }, formatError(status?.code, prodT.quoteError))
+        const state = quoteStateForStatus(status, fields)
+        if (state.phase === 'polling') return true
+        const message = state.phase === 'form' && state.code === 'invalid_quote_inputs' ? formatError(state.code, prodT.quoteError) : undefined
+        finish(state, message)
       }
-      pollTimerRef.current = setTimeout(poll, 600)
+
+      let refresh: AutoRefreshController | undefined
+      const timer = setTimeout(() => {
+        refresh = startAutoRefresh({ poll, schedule: [{ ms: 1500, times: 1 }, { ms: 3000 }] })
+        if (!document.hidden) void refresh.now()
+      }, 600)
+      request.signal.addEventListener('abort', () => {
+        clearTimeout(timer)
+        refresh?.stop()
+      }, { once: true })
     } catch {
-      if (pollGenRef.current !== gen) return
-      setError(formatError('upstream_unreachable', prodT.quoteError))
-      setPhase('form')
+      finish({ phase: 'form' }, formatError('upstream_unreachable', prodT.quoteError))
     }
   }
 
@@ -379,7 +345,7 @@ export function ProductCheckout({
                 disabled={phase !== 'form' || Boolean(busy)}
                 onChange={(key, value) => {
                   setInputs(prev => ({ ...prev, [key]: value }))
-                  if (key === errorField) setDeclineCode(null)
+                  if (key === errorField) setQuoteState({ phase: 'form' })
                 }}
                 labels={{
                   stepRange: prodT.stepRange,
