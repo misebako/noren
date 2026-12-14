@@ -381,6 +381,7 @@ export const zhCNMessages: NorenMessages = {
   },
   botCheck: shared.botCheck,
   profile: shared.profile,
+  notifications: shared.notifications,
   phone: shared.phone,
   errors: {
     ...shared.errors,

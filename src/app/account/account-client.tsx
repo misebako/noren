@@ -26,7 +26,9 @@ import {
 } from '@mantine/core'
 import { emailLocalPart, personName } from '@misebako/sdk/person-name'
 import { PersonName } from '@misebako/ui/person-name'
+import { NotificationSettings } from '@misebako/ui/notification-settings'
 import type {
+  ResellerBuyerNotificationSettingsResponse,
   PublicBotCheck,
   ResellerBuyerDisplayProfile,
   ResellerBuyerProfileResponse,
@@ -104,9 +106,10 @@ export function AccountClient({
   const [revokeAllOpen, setRevokeAllOpen] = useState(false)
   const [revokeAllError, setRevokeAllError] = useState<string | null>(null)
   const [phoneModalMode, setPhoneModalMode] = useState<'bind' | 'rebind' | null>(null)
-  const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | null>(null)
+  const [verifyEmailPurpose, setVerifyEmailPurpose] = useState<'profile' | 'phone' | 'notifications' | null>(null)
   const [profileOverride, setProfileOverride] = useState<ResellerBuyerDisplayProfile | null>(null)
 
+  const verificationCopy = norenMessages[locale][verifyEmailPurpose ?? 'profile']
   const displayProfile = profileOverride ?? session?.profile ?? null
   const phoneVerified = Boolean(session?.phone?.verified)
   const phoneMask = session?.phone?.mask ?? null
@@ -291,6 +294,14 @@ export function AccountClient({
             } : null}
           />
 
+          <BuyerNotifications
+            key={session.email}
+            session={session}
+            locale={locale}
+            disabled={busy}
+            onVerify={() => setVerifyEmailPurpose('notifications')}
+          />
+
           <Group gap="sm" mt="xs">
             <Text size="xs" fw={600} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>
               {t.securitySection}
@@ -458,7 +469,7 @@ export function AccountClient({
           <Modal
             opened={verifyEmailPurpose !== null}
             onClose={() => setVerifyEmailPurpose(null)}
-            title={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailTitle : pCopy.verifyEmailTitle}
+            title={verificationCopy.verifyEmailTitle}
             centered
             closeButtonProps={{ 'aria-label': norenMessages[locale].nav.close }}
           >
@@ -467,7 +478,7 @@ export function AccountClient({
               store={store}
               embedded
               title=""
-              subtitle={verifyEmailPurpose === 'profile' ? profileCopy.verifyEmailSubtitle : pCopy.verifyEmailSubtitle}
+              subtitle={verificationCopy.verifyEmailSubtitle}
               onVerified={() => {
                 const purpose = verifyEmailPurpose
                 setVerifyEmailPurpose(null)
@@ -503,6 +514,75 @@ export function AccountClient({
             </Stack>
           </Modal>
         </Stack>
+      )}
+    </Stack>
+  )
+}
+
+const notificationUrl = '/api/auth/notifications'
+
+function BuyerNotifications({ session, locale, disabled, onVerify }: {
+  session: ResellerBuyerProfileResponse
+  locale: ResellerLocale
+  disabled: boolean
+  onVerify: () => void
+}) {
+  const { refresh } = useBuyer()
+  const labels = norenMessages[locale].notifications
+  const [settings, setSettings] = useState<ResellerBuyerNotificationSettingsResponse | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (!session.mailboxVerified) return
+    const controller = new AbortController()
+    const { signal } = controller
+    fetchNorenJson<ResellerBuyerNotificationSettingsResponse>(notificationUrl, { signal })
+      .then(data => {
+        if (data.email !== session.email) throw new Error('session_changed')
+        if (!signal.aborted) setSettings(data)
+      })
+      .catch(() => { if (!signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [session.email, session.mailboxVerified, retry])
+
+  return (
+    <Stack component="section" gap="md" aria-labelledby="buyer-notifications">
+      <Stack gap={2}>
+        <Title id="buyer-notifications" order={2} size="h4">{labels.title}</Title>
+        <Text size="sm" c="dimmed">{labels.subtitle}</Text>
+      </Stack>
+      {session.mailboxVerified && !settings ? (
+        failed ? (
+          <Alert role="alert" color="red">
+            <Group justify="space-between" gap="xs">
+              <Text size="sm">{labels.loadFailed}</Text>
+              <Button size="xs" variant="default" onClick={() => {
+                setFailed(false)
+                setRetry(attempt => attempt + 1)
+              }}>{labels.retry}</Button>
+            </Group>
+          </Alert>
+        ) : <Loader size="sm" role="status" aria-label={norenMessages[locale].nav.loadingPage} />
+      ) : (
+        <NotificationSettings
+          labels={labels}
+          email={session.email}
+          mailEnabled={settings?.mailEnabled ?? true}
+          preferences={settings?.preferences ?? {}}
+          disabled={disabled}
+          requireEmailVerification={!session.mailboxVerified}
+          onRequestEmailVerify={onVerify}
+          onChange={async (key, enabled) => {
+            const result = await fetchNorenJson<ResellerBuyerNotificationSettingsResponse>(notificationUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key, enabled }),
+            })
+            if (!session.hasMainAccount) void refresh()
+            return result.preferences
+          }}
+        />
       )}
     </Stack>
   )

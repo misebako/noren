@@ -1,4 +1,4 @@
-import type { SharedBuyerMessages, SharedProfileMessages } from '@misebako/i18n'
+import type { SharedBuyerMessages, SharedNotificationMessages, SharedProfileMessages } from '@misebako/i18n'
 import type { ResellerCheckoutRecord, ResellerOrderState, ResellerOriginalRefundResponse, ResellerShortagePolicy } from '@misebako/sdk/schemas'
 import type { OrderItemDisplayState } from '@misebako/ui/order-status'
 
@@ -433,6 +433,7 @@ export interface NorenMessages {
     reload: string
   }
   profile: SharedProfileMessages
+  notifications: SharedNotificationMessages
   phone: {
     sectionTitle: string
     verifiedBadge: string
