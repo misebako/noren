@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Alert, Badge, Button, Divider, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core'
-import { compactQuoteFieldAnswers, stripCredentialAnswers, validateQuoteFieldAnswers } from '@misebako/sdk/quote-form'
+import { compactQuoteFieldAnswers, stripCredentialAnswers, validateQuoteFieldAnswers, visibleQuoteFields } from '@misebako/sdk/quote-form'
 import type {
   ResellerCatalogItem,
   ResellerCheckoutLineInput,
@@ -334,12 +334,13 @@ export function ProductCheckout({
     return (
       <form onSubmit={onSubmit}>
         <Stack gap="md">
-          {fields.map(field => (
+          {visibleQuoteFields(fields, inputs).map(field => (
             <div key={field.key} ref={field.key === errorField ? errorGroup : undefined}
               role={field.key === errorField ? 'group' : undefined}
               aria-describedby={field.key === errorField ? fieldErrorId : undefined}>
               <QuoteFormFields
                 fields={[field]}
+                form={fields}
                 values={inputs}
                 locale={locale}
                 disabled={phase !== 'form' || Boolean(busy)}
