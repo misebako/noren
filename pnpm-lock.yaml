@@ -173,14 +173,14 @@ importers:
         specifier: 9.8.2
         version: 9.8.2(react@19.3.1)
       '@misebako/i18n':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: ^0.7.0
+        version: 0.7.0
       '@misebako/sdk':
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.10.0
+        version: 0.10.0
       '@misebako/ui':
-        specifier: ^0.14.1
-        version: 0.14.1(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.15.0
+        version: 0.15.0(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: 1.78.0
         version: 1.78.0(@types/react@19.3.3)(react@19.3.1)
@@ -672,20 +672,16 @@ packages:
     peerDependencies:
       rollup: '>=2'
 
-  '@misebako/i18n@0.6.0':
-    resolution: {integrity: sha512-T4D0cScKm1zqGxCndRUWi8UBusK4E/eCdgHg7rPNWGF2fL9pcMFOzSzX3/m2ZtQIF0UaOVMFfnDBpW4XamvlNA==}
+  '@misebako/i18n@0.7.0':
+    resolution: {integrity: sha512-Qi5YpxvT/IMTmt3twj2y9BLRkzn6ujfDeZYJ7as+6l+K1WYgnEVBFyh2ZiUfx0SW6HtucGJl1HuPjjiZOhW9kA==}
     engines: {node: '>=24'}
 
-  '@misebako/sdk@0.8.0':
-    resolution: {integrity: sha512-u2WzDABiI/TSW6Mxud9dYs7u1gt+LblGFI7XIeI/XKv/XqX5aHoss5r+W/gB4r9Hz1oMIBSDji3L34kn2WRaSA==}
+  '@misebako/sdk@0.10.0':
+    resolution: {integrity: sha512-L84jN62ayqiNY32NZdb9ufj5zMn+WyMCIwLfjIndgirryAzbfPnJhczWTmB1VGBvjuvjHPMBnbeJR3zblv3tqA==}
     engines: {node: '>=24'}
 
-  '@misebako/sdk@0.9.0':
-    resolution: {integrity: sha512-dkQj1nXGfpv/YW14kXoswgvwf/xI2R8AaQLGsTf+musQV29zJbSLIYkr3xHeSWmBAGeauDeesS1hqadTIYC6yQ==}
-    engines: {node: '>=24'}
-
-  '@misebako/ui@0.14.1':
-    resolution: {integrity: sha512-85TpGswXNEPVBdmm5qIqHNnIi2WZl3iJvO0od0EOyt5aYYOt7ba2Unh6qy3xgJw+lOLUe7I6MFm8eUD4AXaYYw==}
+  '@misebako/ui@0.15.0':
+    resolution: {integrity: sha512-PzY04/OknJAJWGzjruUopOjcBaGRA28ibINsPJGsWfAeXhlF32IYRti3m9qHKnTINAsa/HaVirmLaua3GVMHCw==}
     engines: {node: '>=24'}
     peerDependencies:
       '@mantine/core': ^9.0.0
@@ -2902,24 +2898,20 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@misebako/i18n@0.6.0':
+  '@misebako/i18n@0.7.0':
     dependencies:
-      '@misebako/sdk': 0.8.0
+      '@misebako/sdk': 0.10.0
 
-  '@misebako/sdk@0.8.0':
-    dependencies:
-      zod: 4.6.7
-
-  '@misebako/sdk@0.9.0':
+  '@misebako/sdk@0.10.0':
     dependencies:
       zod: 4.6.7
 
-  '@misebako/ui@0.14.1(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@misebako/ui@0.15.0(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(lucide-react@1.78.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@mantine/core': 9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@mantine/hooks': 9.8.2(react@19.3.1)
-      '@misebako/i18n': 0.6.0
-      '@misebako/sdk': 0.9.0
+      '@misebako/i18n': 0.7.0
+      '@misebako/sdk': 0.10.0
       lucide-react: 1.78.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
