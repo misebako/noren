@@ -113,7 +113,7 @@ export function OrdersClient({
 
   const hasOpenOrders = useMemo(
     () => Boolean(
-      ordersData?.counts?.awaiting || ordersData?.counts?.open ||
+      ordersData?.counts?.awaiting || ordersData?.counts?.actionRequired || ordersData?.counts?.open ||
       ordersData?.pendingCheckouts?.length || ordersData?.checkoutHistory?.some(awaitingPayment) ||
       ordersData?.orders.some(o => o.status === 'PENDING' || o.status === 'WAITING' || o.refundState === 'REQUESTED'),
     ),
@@ -141,9 +141,14 @@ export function OrdersClient({
 
   const groups = useMemo(() => ordersData ? orderHistoryGroups(ordersData) : [], [ordersData])
   const counts = ordersData?.counts
-  const tabs: { key: OrdersQuery['tab']; label: string; count?: number }[] = [
+  // Action Required sits before Processing: those items wait on the buyer, not the supplier. A host too old to
+  // count them does not know the tab either, so it is left out.
+  const tabs: { key: OrdersQuery['tab']; label: string; count?: number; tone?: 'warning' }[] = [
     { key: 'ALL', label: t.allStatuses },
     { key: 'AWAITING', label: t.toPayTab, count: counts?.awaiting },
+    ...(counts?.actionRequired !== undefined || tab === 'ACTION_REQUIRED'
+      ? [{ key: 'ACTION_REQUIRED' as const, label: t.actionRequired.tab, count: counts?.actionRequired, tone: 'warning' as const }]
+      : []),
     { key: 'OPEN', label: t.openStatuses, count: counts?.open },
     { key: 'DELIVERED', label: t.statusLabel.DELIVERED },
     { key: 'RELEASED', label: t.statusLabel.RELEASED },
@@ -190,7 +195,7 @@ export function OrdersClient({
             maxLength={orderSearchMax} pending={searching} onSearch={search} />
           <OrderTabs label={t.filterLabel} locale={locale} items={tabs.map(item => ({
             key: item.key, label: item.label, href: ordersHref(item.key, 1, undefined, q), active: item.key === tab,
-            count: item.count, attention: Boolean(item.count), onSelect: () => router.push(ordersHref(item.key, 1, undefined, q)),
+            count: item.count, attention: Boolean(item.count), tone: item.tone, onSelect: () => router.push(ordersHref(item.key, 1, undefined, q)),
           }))} />
           {q && groups.length > 0 && <OrderSearchSummary clearLabel={t.clearSearch} clearHref={ordersHref(tab)}
             onClear={() => router.push(ordersHref(tab))}>{t.searchMatches(ordersData.matches ?? groups.length, q)}</OrderSearchSummary>}

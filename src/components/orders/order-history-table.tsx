@@ -1,11 +1,13 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Anchor, Button } from '@mantine/core'
 import { formatPrice } from '@misebako/sdk/money'
 import type { ResellerLocale, ResellerOrderSummary } from '@misebako/sdk/schemas'
 import { LocalTime } from '@misebako/ui/local-time'
-import { orderItemDisplayState, orderSummaryState } from '@misebako/ui/order-status'
+import { orderItemDisplayState, orderRequiredAction, orderSummaryState } from '@misebako/ui/order-status'
+import { OrderActionButton, orderActionHint, useBuyerActionClock } from '@misebako/ui/order-action'
 import { OrderCards, type OrderCardData, type OrderCardItem } from '@misebako/ui/order-cards'
 import { CheckoutLink } from '@misebako/ui/pending-checkout-table'
 import { checkoutStateTone, orderStateTone } from '@misebako/ui/status-badge'
@@ -20,16 +22,17 @@ import { awaitingPayment, orderRef, type OrderHistoryGroup } from '@/shared/orde
  */
 export function OrderHistoryTable({ groups, locale, linkedOrder }: { groups: OrderHistoryGroup[]; locale: ResellerLocale; linkedOrder?: string }) {
   const t = norenMessages[locale].orders
+  const router = useRouter()
+  // Re-renders when a shown verification link expires, so a card drops it at once.
+  const now = useBuyerActionClock(groups.flatMap(group => group.items))
   const product = (title: string, skuId?: string | null) => skuId
     ? <Anchor component={Link} href={`/products/${encodeURIComponent(skuId)}`} c="inherit">{title}</Anchor>
     : title
   const reorder = (skuId?: string | null) => skuId &&
     <Button component={Link} href={`/products/${encodeURIComponent(skuId)}`} size="xs" variant="default">{t.reorder}</Button>
-  const view = (item: ResellerOrderSummary) => {
-    const needsInput = orderItemDisplayState(item) === 'NEEDS_INPUT' || !!item.buyerAction
-    return <Button component={Link} href={`/orders/${item.id}`} size="xs" variant={needsInput ? 'light' : 'default'}
-      color={needsInput ? 'orange' : undefined} aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>
-  }
+  // Details stays a secondary action; the step the buyer must take is the card's primary one.
+  const view = (item: ResellerOrderSummary) =>
+    <Button component={Link} href={`/orders/${item.id}`} size="xs" variant="default" aria-label={t.viewOrderFor(item.title)}>{t.viewOrder}</Button>
   const price = (item: ResellerOrderSummary) => <OfferPriceText minor={item.totalMinor} currency={item.currency}
     size="sm" fw={400} showBaseWhenConverted />
 
@@ -77,20 +80,26 @@ export function OrderHistoryTable({ groups, locale, linkedOrder }: { groups: Ord
     }
 
     const first = group.items[0]!
-    const states = group.items.map(item => orderItemDisplayState(item))
+    const states = group.items.map(item => orderItemDisplayState(item, now))
     const summary = orderSummaryState(states)
     const state = summary.state ?? states[0]!
     const lead = group.items[states.indexOf(state)] ?? first
+    // An order waiting on the buyer says so first, even while some of its items are already delivered.
+    const required = state === 'ACTION_REQUIRED' ? orderRequiredAction(lead, now) : undefined
     const label = summary.partial ? t.deliveredOf(summary.delivered, summary.total) : t.statusLabel[state]
     const single = group.items.length === 1
+    // Required details are sent on the item's page; a verification link opens the supplier's page directly.
+    const act = required && <OrderActionButton action={required} messages={t.actionRequired} size="xs"
+      onUpdate={() => router.push(`/orders/${lead.id}`)} />
+    // While any item waits on the buyer every row shows its own status, so the one to act on stands out.
     const items: OrderCardItem[] | undefined = single ? undefined : group.items.map(item => {
-      const itemState = orderItemDisplayState(item)
+      const itemState = orderItemDisplayState(item, now)
       return {
         key: item.id,
         title: product(item.title, item.skuId),
         meta: [item.quantity > 1 ? t.quantityText(item.quantity) : null, item.cartLabel, item.accountMask],
         amount: price(item),
-        status: t.statusLabel[itemState] === label ? null : { tone: orderStateTone(itemState), label: t.statusLabel[itemState] },
+        status: t.statusLabel[itemState] === label && !required ? null : { tone: orderStateTone(itemState), label: t.statusLabel[itemState] },
         action: view(item),
       }
     })
@@ -99,12 +108,13 @@ export function OrderHistoryTable({ groups, locale, linkedOrder }: { groups: Ord
       title: product(first.title, first.skuId),
       amount: single ? price(first) : base.amount,
       meta: single ? [...facts, first.cartLabel, first.accountMask] : facts,
-      status: { tone: summary.partial ? 'progress' : orderStateTone(state), label },
-      // One item: its actions live on the card. Several: each item has its own, and the card raises the one waiting on the buyer.
+      status: { tone: summary.partial ? 'progress' : orderStateTone(state), label, hint: required && orderActionHint(required, t.actionRequired) },
+      // One item: its actions live on the card, led by the step it waits on. Several: each item has its own Details,
+      // and the card raises the step of the first item waiting on the buyer once, rather than in every row.
       actions: single
-        ? <>{view(first)}{first.status === 'RELEASED' && reorder(first.skuId)}</>
-        : state === 'NEEDS_INPUT' && view(lead),
-      attention: state === 'NEEDS_INPUT',
+        ? <>{act}{view(first)}{first.status === 'RELEASED' && reorder(first.skuId)}</>
+        : act,
+      attention: Boolean(required),
       items,
     }
   }

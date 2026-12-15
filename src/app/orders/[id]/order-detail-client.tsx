@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   Alert,
   Anchor,
+  Badge,
   Button,
   Code,
   Collapse,
@@ -32,9 +33,10 @@ import { ItemRefundPicker, maskRefundItemHint } from '@misebako/ui/item-refund'
 import { useOptionalMisebakoMessages } from '@misebako/ui/messages'
 import { LocalTime } from '@misebako/ui/local-time'
 import { AutoRefreshToggle, editingField, useAutoRefresh } from '@misebako/ui/auto-refresh'
-import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState } from '@misebako/ui/order-status'
+import { isAwaitingInput, NeedsInputForm, OrderActionConfirm, orderItemDisplayState, orderRequiredAction } from '@misebako/ui/order-status'
+import { OrderActionPanel, useBuyerActionClock } from '@misebako/ui/order-action'
 import { orderStateTone, StatusBadge } from '@misebako/ui/status-badge'
-import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart, ExternalLink } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, ShoppingCart } from 'lucide-react'
 import { OtpSigninCard } from '@/components/orders/otp-signin-card'
 import { OriginalRefund } from '@/components/orders/original-refund'
 import { useGrantExchange } from '@/components/orders/use-grant-exchange'
@@ -111,7 +113,11 @@ export function OrderDetailClient({
   }, [orderId, locale, router])
 
   const order = detailState?.order
-  const displayState = order ? orderItemDisplayState(order) : null
+  // Re-renders when the verification link expires, so the page never offers a link that no longer works.
+  const now = useBuyerActionClock(order ? [order] : [])
+  const displayState = order ? orderItemDisplayState(order, now) : null
+  // What this buyer must do before the order can go on: send required details or follow the supplier's link.
+  const required = order ? orderRequiredAction(order, now) : undefined
   // A required input always wins; an optional replacement only applies while the order keeps processing.
   // Label and hint come from the supplier plugin, so nothing here knows which supplier or credential it is.
   const optional = order && !isAwaitingInput(order) ? order.inputUpdate : undefined
@@ -319,17 +325,10 @@ export function OrderDetailClient({
       ) : order && detailState && displayState ? (
         <Stack gap="md">
           {/* Like misebako, only waits with something to explain get a notice; the status itself updates quietly. */}
-          {openOrder && order.buyerAction && (
-            <Alert color="orange" variant="light" role="status">
-              <Stack gap="sm" align="flex-start">
-                <Text size="sm">{t.buyerActionTitle}</Text>
-                {/* The supplier's page continues the same payment; its link is this buyer's credential, so no referrer or opener. */}
-                <Button component="a" href={order.buyerAction.url} target="_blank" rel="noopener noreferrer" color="orange"
-                  rightSection={<ExternalLink size={16} aria-hidden="true" />}>{t.buyerActionButton}</Button>
-              </Stack>
-            </Alert>
-          )}
-          {shouldPoll && !order.needsInput && !(openOrder && order.buyerAction) && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
+          {/* A step waiting on the buyer leads the page. The supplier's link is this buyer's credential, so the
+              shared button opens it with no referrer or opener. */}
+          {required?.type === 'external' && <OrderActionPanel action={required} messages={t.actionRequired} locale={locale} now={now} />}
+          {shouldPoll && !required && (order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE'
             || openOrder && order.external) && (
             <Alert variant="light" role="status" icon={<Loader size={15} />}>
               {order.refundState === 'REQUESTED' && order.fulfillmentMode === 'REDEEM_CODE' ? msgs.errors.refund_code_pending
@@ -362,10 +361,12 @@ export function OrderDetailClient({
               aria-expanded={updateOpen} aria-controls="input-update" disabled={credentialBusy}
               onClick={() => setUpdateOpen(value => !value)}>
               {t.needsInputUpdate(optional?.label)}
+              <Badge component="span" size="xs" variant="light" color="gray" ml={6}>{t.actionRequired.optional}</Badge>
             </Button>
           )}
           {renew && (
             <Collapse expanded={!collapsible || updateOpen} id="input-update">
+              {optional && !collapsible && <Badge size="xs" variant="light" color="gray" mb={6}>{t.actionRequired.optional}</Badge>}
               <NeedsInputForm
                 needsInput={{ fieldKey: renew.fieldKey, reason: null, hint: renew.hint || (optional ? t.needsInputUpdateHint : '') }}
                 value={credentialValue}
@@ -374,7 +375,7 @@ export function OrderDetailClient({
                 busy={credentialBusy}
                 labels={{
                   // The toggle already names the optional update; a second heading would repeat it.
-                  title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.needsInputTitle,
+                  title: collapsible ? '' : optional ? t.needsInputUpdateOptional(renew.label) : t.actionRequired.tab,
                   label: renew.label ?? t.needsInputLabel,
                   note: t.needsInputNote,
                   submit: t.needsInputSubmit,

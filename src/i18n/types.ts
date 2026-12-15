@@ -350,6 +350,7 @@ export interface NorenMessages {
     viewOrder: string
     viewOrderFor: (title: string) => string
     statusLabel: Record<OrderItemDisplayState<ResellerOrderState>, string>
+    actionRequired: SharedBuyerMessages['orders']['actionRequired']
     fulfillmentModeLabel: string
     policyLabel: string
     policyValue: Record<ResellerShortagePolicy, string>
@@ -387,9 +388,6 @@ export interface NorenMessages {
     discountLabel: string
     partialRefundedLabel: string
     refundedItemsLabel: string
-    needsInputTitle: string
-    buyerActionTitle: string
-    buyerActionButton: string
     needsInputLabel: string
     needsInputNote: string
     needsInputSubmit: string
