@@ -14,8 +14,6 @@ import {
   Group,
   Menu,
   Paper,
-  Stack,
-  Text,
   ThemeIcon,
 } from '@mantine/core'
 import { useMounted } from '@mantine/hooks'

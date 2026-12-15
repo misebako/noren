@@ -57,7 +57,7 @@ export const orderSearchMax = 100
 /** Search text from `?q=`: trimmed, printable and at most 100 characters, or undefined. */
 export function orderSearchText(raw: string | null | undefined) {
   const q = raw?.trim().slice(0, orderSearchMax).trim()
-  return q && !/[\u0000-\u001f\u007f-\u009f]/u.test(q) ? q : undefined
+  return q && !/\p{Cc}/u.test(q) ? q : undefined
 }
 
 /** My Orders state from the address, as misebako's: `?q=…&status=OPEN&page=2`, or `?orderId=…` without a search. */

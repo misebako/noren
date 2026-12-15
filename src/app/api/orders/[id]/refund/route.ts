@@ -20,7 +20,7 @@ export async function POST(
   if (!buyerToken) return unauthorizedSessionResponse()
 
   const text = await request.text().catch(() => '')
-  let raw: unknown = {}
+  let raw: unknown
   try {
     raw = text.trim() ? JSON.parse(text) : {}
   } catch {
