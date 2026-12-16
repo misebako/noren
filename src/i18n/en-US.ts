@@ -383,6 +383,8 @@ export const enUSMessages: NorenMessages = {
   phone: shared.phone,
   errors: {
     ...shared.errors,
+    email_not_accepted: "This email address can't be used. Use a different one.",
+    risk_limited: 'Too many attempts. Wait before trying again.',
     reseller_error: 'Service is temporarily unavailable. Check your connection and try again.',
     reseller_suspended: 'New orders are paused right now. You can still view past orders in My Orders or check back later.',
     reseller_disabled: 'Service is temporarily unavailable. Check back later.',

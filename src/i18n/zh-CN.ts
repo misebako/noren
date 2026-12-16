@@ -383,6 +383,8 @@ export const zhCNMessages: NorenMessages = {
   phone: shared.phone,
   errors: {
     ...shared.errors,
+    email_not_accepted: '无法使用此邮箱地址，请换一个邮箱。',
+    risk_limited: '操作过于频繁，请稍后重试。',
     reseller_error: '服务暂时不可用，请检查网络后重试。',
     reseller_suspended: '当前已暂停接单，你仍可在「我的订单」查看历史订单或稍后再试。',
     reseller_disabled: '服务暂不可用，请稍后再来。',
