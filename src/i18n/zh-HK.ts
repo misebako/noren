@@ -22,7 +22,6 @@ export const zhHKMessages: NorenMessages = {
   },
   account: {
     title: '設定',
-    securitySection: '登入與安全',
     signInTitle: '登入',
     welcome: store => `歡迎來到${store}`,
     signInSubtitle: '輸入電郵地址以登入或建立帳戶。',
@@ -30,9 +29,7 @@ export const zhHKMessages: NorenMessages = {
     mainAccountLinked: '已註冊帳戶',
     guestOnlyBadge: '訪客',
     walletBalanceLabel: '餘額',
-    walletManageHint: '結帳時可用餘額付款。',
     sessionsTitle: '使用中的工作階段',
-    sessionsSubtitle: '以下瀏覽器已登入，可查看此電郵地址的訂單。',
     staySignedIn: shared.staySignedIn,
     sessionsEmpty: '暫無活躍工作階段',
     sessionsEmptyHint: '使用此電郵登入的瀏覽器工作階段會顯示於此。',

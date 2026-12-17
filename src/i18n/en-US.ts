@@ -22,7 +22,6 @@ export const enUSMessages: NorenMessages = {
   },
   account: {
     title: 'Settings',
-    securitySection: 'Security',
     signInTitle: 'Sign In',
     welcome: store => `Welcome to ${store}`,
     signInSubtitle: 'Enter your email to sign in or create an account.',
@@ -30,9 +29,7 @@ export const enUSMessages: NorenMessages = {
     mainAccountLinked: 'Registered Account',
     guestOnlyBadge: 'Guest',
     walletBalanceLabel: 'Balance',
-    walletManageHint: 'You can apply this balance to orders at checkout.',
     sessionsTitle: 'Active Sessions',
-    sessionsSubtitle: 'Browsers signed in to view orders for this email.',
     staySignedIn: shared.staySignedIn,
     sessionsEmpty: 'No Active Sessions',
     sessionsEmptyHint: 'Browsers that sign in with this email appear here.',

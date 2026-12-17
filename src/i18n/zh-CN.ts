@@ -22,7 +22,6 @@ export const zhCNMessages: NorenMessages = {
   },
   account: {
     title: '设置',
-    securitySection: '登录与安全',
     signInTitle: '登录',
     welcome: store => `欢迎来到${store}`,
     signInSubtitle: '输入邮箱以登录或创建账户。',
@@ -30,9 +29,7 @@ export const zhCNMessages: NorenMessages = {
     mainAccountLinked: '已注册账户',
     guestOnlyBadge: '访客',
     walletBalanceLabel: '余额',
-    walletManageHint: '结算时可用余额支付。',
     sessionsTitle: '活跃会话',
-    sessionsSubtitle: '这些浏览器已登录，可查看此邮箱的订单。',
     staySignedIn: shared.staySignedIn,
     sessionsEmpty: '暂无活跃会话',
     sessionsEmptyHint: '使用此邮箱登录的浏览器会话会显示在这里。',
