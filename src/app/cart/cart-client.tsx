@@ -462,8 +462,8 @@ export function CartClient({
                 total={effectiveTotalMinor}
                 currency={baseCurrency}
                 reviewed={false}
-                discount={promoPreviewState.value
-                  ? { code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }
+                discounts={promoPreviewState.value
+                  ? [{ kind: 'promo', code: promoPreviewState.value.promoCode, savings: BigInt(promoPreviewState.value.discountMinor) }]
                   : undefined}
               />}
 
