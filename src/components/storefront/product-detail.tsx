@@ -37,6 +37,7 @@ import {
   productUrl,
   quantityLimit,
   splitVariantOptionsAndModes,
+  stockBadgeState,
 } from '@/shared/catalog'
 import { StockBadge } from './product-card'
 import { ProductGallery } from './product-gallery'
@@ -68,6 +69,8 @@ export function ProductDetails({
 
   const configurable = isConfigurableItem(activeItem)
   const delivery = deliveryKind(activeItem)
+  // The delivery note already says manual or backorder; keep the badge for counts, sold out, and expired prices.
+  const badgeState = stockBadgeState(activeItem, nowMs)
   const stale = activeItem.priceUnavailable || (nowMs !== null && isOfferStale(activeItem, nowMs))
   const available = !stale && isAvailableForOrder(activeItem)
   const purchaseReady = hydrated && available
@@ -149,7 +152,7 @@ export function ProductDetails({
             initialImageId={initialImageId}
           />
         }
-        stockBadge={<StockBadge item={activeItem} locale={locale} nowMs={nowMs} />}
+        stockBadge={badgeState === 'manual' || badgeState === 'backorder' ? undefined : <StockBadge item={activeItem} locale={locale} nowMs={nowMs} />}
         title={title}
         description={activeItem.description}
         selectors={(
