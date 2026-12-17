@@ -306,7 +306,6 @@ export function CartClient({
                     </Text>
                   </Stack>
                   <Group gap="xs">
-                    <Text size="sm" c="dimmed">{norenMessages[locale].orders.quantityText(1)}</Text>
                     {catalogItem && (
                       <Anchor component={Link} size="sm" href={replaceHref}>
                         {t.reQuote}
