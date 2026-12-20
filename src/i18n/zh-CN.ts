@@ -138,7 +138,7 @@ export const zhCNMessages: NorenMessages = {
     stockUnlimited: '可购买',
     outOfStock: '已售罄',
     quotingStatus: '正在向供应商获取实时报价，请稍候…',
-    quoteDeclined: '暂时无法报价，请稍后再试或联系支持服务。',
+    quoteDeclined: '暂时无法报价，请稍后再试。',
     quoteExpired: '本次报价已过期，请重新获取报价。',
     reQuote: '重新获取报价',
     cancelQuote: '取消',

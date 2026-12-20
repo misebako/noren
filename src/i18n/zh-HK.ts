@@ -138,7 +138,7 @@ export const zhHKMessages: NorenMessages = {
     stockUnlimited: '可購買',
     outOfStock: '已售罄',
     quotingStatus: '正在向供應商取得即時報價，請稍候…',
-    quoteDeclined: '暫時無法報價，請稍後再試或聯絡支援服務。',
+    quoteDeclined: '暫時無法報價，請稍後再試。',
     quoteExpired: '是次報價已過期，請重新取得報價。',
     reQuote: '重新取得報價',
     cancelQuote: '取消',

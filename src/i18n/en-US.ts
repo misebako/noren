@@ -138,7 +138,7 @@ export const enUSMessages: NorenMessages = {
     stockUnlimited: 'Available Now',
     outOfStock: 'Sold Out',
     quotingStatus: 'Requesting a Live Quote from the Supplier…',
-    quoteDeclined: 'No quote is available. Try again later or contact support.',
+    quoteDeclined: 'No quote is available. Try again later.',
     quoteExpired: 'This quote has expired. Request a new quote to continue.',
     reQuote: 'Get New Quote',
     cancelQuote: 'Cancel',
